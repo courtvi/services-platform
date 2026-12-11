@@ -13,7 +13,9 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Seul ce fichier est modifiable par nginx ; le reste du site reste en lecture seule.
 COPY --chmod=755 docker/40-env-js.sh /docker-entrypoint.d/40-env-js.sh
 USER root
-RUN touch /usr/share/nginx/html/assets/env.js && chown 101:101 /usr/share/nginx/html/assets/env.js
+# apk upgrade : correctifs de sécurité Alpine publiés depuis la construction de l'image de base
+RUN apk upgrade --no-cache \
+ && touch /usr/share/nginx/html/assets/env.js && chown 101:101 /usr/share/nginx/html/assets/env.js
 USER 101
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

@@ -11,7 +11,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.6</version>
+        <version>4.0.10</version>
         <relativePath/>
     </parent>
 
@@ -29,12 +29,40 @@
 
     <properties>
         <java.version>17</java.version>
-        <spring-cloud.version>2025.1.0</spring-cloud.version>
+        <spring-cloud.version>2025.1.5</spring-cloud.version>
+        <!-- Versions corrigées imposées (scan Trivy des images, déc. 2026) : remplacent celles qu'apportent
+             Spring Boot / Spring Cloud tant qu'elles ne sont pas corrigées en amont. À retirer quand le BOM suit. -->
+        <!-- httpcore5 5.3.6 (via httpclient5, client HTTP d'Eureka) : CVE-2026-54399 / 54428 -->
+        <httpcore5.version>5.4.3</httpcore5.version>
+        <bouncycastle.version>1.87</bouncycastle.version>   <!-- via spring-cloud-starter : CVE-2025-14813… -->
+        <guava.version>33.8.0-jre</guava.version>           <!-- 14.0.1 via eureka-client → netflix-infix -->
+        <scram.version>3.3</scram.version>                  <!-- 3.2 via r2dbc-postgresql (commande-service) -->
         <jacoco.version>0.8.13</jacoco.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Versions corrigées imposées (voir les propriétés) : déclarées ici, elles priment sur les BOM importés -->
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bouncycastle.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ongres.scram</groupId>
+                <artifactId>scram-client</artifactId>
+                <version>${scram.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ongres.scram</groupId>
+                <artifactId>scram-common</artifactId>
+                <version>${scram.version}</version>
+            </dependency>
             <!-- Spring Cloud BOM uniquement -->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>

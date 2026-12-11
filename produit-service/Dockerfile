@@ -7,7 +7,9 @@ WORKDIR /app
 # (Kubernetes peut ainsi vérifier runAsNonRoot).
 ARG OTEL_AGENT_VERSION=2.31.1
 ARG OTEL_AGENT_SHA256=f17c19ab7f1ffe70a19e97ed502db261ca94ebc5ace5fffcec7f8a890213a4cc
-RUN mkdir -p /otel \
+# apk upgrade : correctifs de sécurité Alpine publiés depuis la construction de l'image de base
+RUN apk upgrade --no-cache \
+ && mkdir -p /otel \
  && wget -q -O /otel/grafana-opentelemetry-java.jar \
       "https://github.com/grafana/grafana-opentelemetry-java/releases/download/v${OTEL_AGENT_VERSION}/grafana-opentelemetry-java.jar" \
  && echo "${OTEL_AGENT_SHA256}  /otel/grafana-opentelemetry-java.jar" > /tmp/otel.sha256 \
