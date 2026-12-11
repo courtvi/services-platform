@@ -1,2 +1,5 @@
+# Fichiers texte : toujours stockés en LF dans le dépôt, quel que soit le poste (Windows ou WSL) ;
+# chaque copie de travail utilise ensuite les fins de ligne de son système.
+* text=auto
 # Scripts exécutés sous Linux : toujours en LF, même après un clone sous Windows
 *.sh text eol=lf
