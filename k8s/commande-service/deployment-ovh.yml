@@ -15,14 +15,35 @@ spec:
       labels:
         app: commande-service
     spec:
+      # Durcissement : pas de root, profil seccomp par défaut (UID 10001 = utilisateur des images)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-postgres
-          image: busybox
+          image: busybox:1.37.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           command: [ 'sh', '-c', 'until nc -z postgres-commande 5432; do echo waiting for postgres-commande; sleep 5; done' ]
       containers:
         - name: commande-service
           image: commande-service:latest
           imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true      # seul /tmp est inscriptible (volume tmp)
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           ports:
             - containerPort: 8082
           env:
@@ -70,3 +91,7 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
