@@ -27,9 +27,12 @@ class GatewaySecurityTest {
 
     @BeforeEach
     void setUp() {
+        // URL absolues : Spring compare l'origine CORS au schéma et à l'hôte de la requête, et rejette
+        // comme « malformée » une requête sans hôte (URL relative), ce qui fausserait les tests CORS.
         client = WebTestClient.bindToApplicationContext(context)
                 .apply(springSecurity())
                 .configureClient()
+                .baseUrl("http://localhost:8090")
                 .build();
     }
 
