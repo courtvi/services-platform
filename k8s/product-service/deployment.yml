@@ -14,6 +14,14 @@ spec:
       labels:
         app: product-service
     spec:
+      # Durcissement : pas de root, profil seccomp par défaut (UID 10001 = utilisateur des images)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -27,6 +35,11 @@ spec:
         - name: product-service
           image: product-service:mtls
           imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true      # seul /tmp est inscriptible (volume tmp)
+            capabilities:
+              drop: ["ALL"]
           env:
             # OpenTelemetry : l'agent est dans l'image, activé ici ; export vers otel-lgtm (k8s/observability)
             - name: JAVA_TOOL_OPTIONS
@@ -59,6 +72,8 @@ spec:
             - name: management
               containerPort: 8081
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: mtls
               mountPath: /etc/mtls
               readOnly: true
@@ -82,6 +97,9 @@ spec:
               port: management
             initialDelaySeconds: 30
       volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
         - name: mtls
           secret:
             secretName: product-service-mtls
@@ -96,11 +114,12 @@ kind: Service
 metadata:
   name: product-service
 spec:
-  type: NodePort
+  # ClusterIP : accès par l'API Gateway. Tests k6 depuis le PC :
+  #   kubectl port-forward -n default service/product-service 30443:8443
+  type: ClusterIP
   selector:
     app: product-service
   ports:
     - name: https
       port: 8443
       targetPort: https
-      nodePort: 30443

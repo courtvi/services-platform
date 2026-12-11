@@ -49,18 +49,42 @@ def call(method, path, token=None, body=None, form=None):
         return e.code, None
 
 
+def login(user, password):
+    return call("POST", "/realms/master/protocol/openid-connect/token", form={
+        "grant_type": "password", "client_id": "admin-cli", "username": user, "password": password})
+
+
+def rotate_legacy_admin(token, user, password):
+    """Le compte admin a encore l'ancien mot de passe « admin » (manifeste d'avant le secret) : on le remplace."""
+    _, users = call("GET", f"/admin/realms/master/users?username={urllib.parse.quote(user)}&exact=true", token)
+    if not users:
+        sys.exit(f"✘ compte {user} introuvable dans le realm master")
+    status, _ = call("PUT", f"/admin/realms/master/users/{users[0]['id']}/reset-password", token,
+                     {"type": "password", "value": password, "temporary": False})
+    if status != 204:
+        sys.exit(f"✘ remplacement du mot de passe admin Keycloak impossible ({status})")
+    print("  ✓ mot de passe admin Keycloak remplacé (admin/admin retiré, nouveau mot de passe dans keycloak-admin-secret)")
+
+
 def admin_token():
+    user = os.environ.get("KC_ADMIN", "admin")
+    password = os.environ.get("KC_ADMIN_PASSWORD", "admin")
+    status = None
     for _ in range(36):  # jusqu'à 3 minutes : Keycloak met du temps au premier démarrage
         try:
-            status, data = call("POST", "/realms/master/protocol/openid-connect/token", form={
-                "grant_type": "password", "client_id": "admin-cli",
-                "username": os.environ.get("KC_ADMIN", "admin"),
-                "password": os.environ.get("KC_ADMIN_PASSWORD", "admin")})
+            status, data = login(user, password)
             if status == 200:
                 return data["access_token"]
+            if password != "admin":
+                legacy_status, legacy = login(user, "admin")
+                if legacy_status == 200:
+                    rotate_legacy_admin(legacy["access_token"], user, password)
+                    continue
         except OSError:
-            pass
+            status = None
         time.sleep(5)
+    if status in (400, 401):
+        sys.exit(f"✘ identifiants d'administration Keycloak refusés ({status}) : vérifier keycloak-admin-secret")
     sys.exit("✘ Keycloak injoignable sur " + KC)
 
 

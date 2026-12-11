@@ -9,5 +9,5 @@ spec:
     app: frontend
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080          # le service reste sur 80 / 30080 (tunnel Cloudflare inchangé)
       nodePort: 30080

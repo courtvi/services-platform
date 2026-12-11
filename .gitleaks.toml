@@ -1,0 +1,15 @@
+# Gitleaks : règles par défaut, plus les exceptions documentées ci-dessous (même principe que gk-production).
+[extend]
+useDefault = true
+
+[allowlist]
+description = """clientId PayPal sandbox dans les fichiers d'environnement du front, présents seulement dans
+l'historique git (mai-août 2026) : identifiant PUBLIC du SDK JavaScript PayPal, affiché dans le navigateur,
+pas un secret. Exception limitée aux quatre commits concernés (vérifiés : aucune autre alerte dedans) ;
+tout nouveau commit reste analysé normalement."""
+commits = [
+  "9b82e7917f004a000c8a2fe5f4a7e0411abdba37",  # 2026-05-29 add TVA + Paypal
+  "caf431f0e37f2ec5c297c8432febbe3f3558fa98",  # 2026-06-04 ovh deployment front end
+  "10133527712df67d05a3562cb2bcdb183c295e31",  # 2026-08-22 Chabeille site
+  "797703ee0aa64721539d045650dd0d140635adce",  # 2026-08-22 OVH deploy: fix environment.ovh.ts path…
+]

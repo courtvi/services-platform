@@ -4,11 +4,10 @@ metadata:
   name: commande-service
   namespace: lorrconnect
 spec:
-  type: NodePort
+  type: ClusterIP              # accès par l'API Gateway uniquement
   selector:
     app: commande-service
   ports:
     - name: https
       port: 8444
       targetPort: https
-      nodePort: 31476

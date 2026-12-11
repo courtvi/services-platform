@@ -32,9 +32,14 @@ spec:
       labels:
         app: postgres-keycloak
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres-keycloak
           image: postgres:16
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 5432
           envFrom:
@@ -64,6 +69,13 @@ spec:
         # (rôle pg_monitor), créé par le script de déploiement
         - name: postgres-exporter
           image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: metrics
               containerPort: 9187

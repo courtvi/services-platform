@@ -15,23 +15,47 @@ spec:
       labels:
         app: keycloak
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-postgres
-          image: busybox
+          image: busybox:1.37.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           command: ['sh', '-c', 'until nc -z postgres-keycloak 5432; do echo waiting for postgres; sleep 2; done']
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.2.4
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           args: ["start-dev"]
           ports:
             - containerPort: 8080
             - name: management     # métriques (/metrics), interne au cluster
               containerPort: 9000
           env:
-            - name: KEYCLOAK_ADMIN
-              value: admin
-            - name: KEYCLOAK_ADMIN_PASSWORD
-              value: admin
+            # Compte d'administration (realm master) : lu dans le secret keycloak-admin-secret,
+            # créé par le script de déploiement (mot de passe aléatoire, jamais dans le dépôt).
+            # Keycloak ne l'utilise qu'au premier démarrage ; ensuite le script de setup le maintient.
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin-secret
+                  key: KC_BOOTSTRAP_ADMIN_USERNAME
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin-secret
+                  key: KC_BOOTSTRAP_ADMIN_PASSWORD
             - name: KC_HTTP_ENABLED
               value: "true"
             - name: KC_HOSTNAME_STRICT

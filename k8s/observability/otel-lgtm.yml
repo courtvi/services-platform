@@ -9,8 +9,8 @@
 #     (k8s/port-forward.ps1 le fait aussi)
 #   - Données sur un volume persistant : elles survivent aux redémarrages du pod.
 # =============================================================================
-# Configuration du collecteur OpenTelemetry : celle de l'image grafana/otel-lgtm 0.29.2
-# (docker/otelcol-config.yaml), complétée par la collecte des métriques Postgres et Keycloak.
+# Configuration du collecteur OpenTelemetry : celle de l'image grafana/otel-lgtm (docker/otelcol-config.yaml,
+# identique de la 0.29.2 à la 0.43.0), complétée par la collecte des métriques Postgres et Keycloak.
 # Après une modification : kubectl rollout restart deployment/otel-lgtm -n lorrconnect
 apiVersion: v1
 kind: ConfigMap
@@ -128,11 +128,13 @@ spec:
         app: otel-lgtm
       annotations:
         # à incrémenter quand la ConfigMap change : redémarre le pod au déploiement suivant
-        services-platform/collector-config: "2"
+        services-platform/collector-config: "3"
     spec:
       containers:
         - name: otel-lgtm
-          image: grafana/otel-lgtm:0.29.2
+          securityContext:
+            allowPrivilegeEscalation: false   # l'image exige root : on interdit seulement l'escalade
+          image: grafana/otel-lgtm:0.43.0      # 0.29.2 → 0.43.0 : CVE critiques (même version que gk-production)
           ports:
             - name: grafana
               containerPort: 3000

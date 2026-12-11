@@ -72,6 +72,9 @@ create_app_secrets() {
   secret_if_absent postgres-keycloak-secret \
     --from-literal=POSTGRES_USER=keycloak --from-literal=POSTGRES_PASSWORD="$kc_db_pwd" --from-literal=POSTGRES_DB=keycloak
   secret_if_absent keycloak-db-secret --from-literal=KC_DB_PASSWORD="$kc_db_pwd"
+  # Administrateur Keycloak (realm master) : remplace l'ancien admin/admin du manifeste
+  secret_if_absent keycloak-admin-secret \
+    --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)"
   secret_if_absent postgres-commande-secret \
     --from-literal=POSTGRES_USER=commande --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" --from-literal=POSTGRES_DB=commandedb
   # Compte « monitoring » des exporteurs Postgres (lecture seule, rôle pg_monitor)
@@ -199,6 +202,11 @@ setup_keycloak() {
     fi
   fi
   ( umask 077; echo "$APP_USER $APP_PASSWORD" > "$cred_file" )
+  # Identifiants d'administration Keycloak : lus dans le secret, passés par l'environnement (jamais affichés)
+  local kc_admin kc_admin_pwd
+  kc_admin=$(kubectl get secret keycloak-admin-secret -n "$NS" -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_USERNAME}' | base64 -d)
+  kc_admin_pwd=$(kubectl get secret keycloak-admin-secret -n "$NS" -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d)
+  KC_ADMIN="$kc_admin" KC_ADMIN_PASSWORD="$kc_admin_pwd" \
   APP_USER="$APP_USER" APP_PASSWORD="$APP_PASSWORD" KC_RESET_PASSWORD="$KC_RESET_PASSWORD" KC_URL="http://$TARGET_HOST:30090" PUBLIC_URL="${PUBLIC_URL:-}" \
     "$(python_cmd)" "$(native_path "$ROOT/script/keycloak-setup.py")" \
                     "$(native_path "$ROOT/k8s/keycloak/realm/realm-export.json")"
@@ -212,7 +220,8 @@ print_status() {
   ok "Plateforme déployée"
   [ -z "${PUBLIC_URL:-}" ] || echo "  En ligne  : $PUBLIC_URL  (Keycloak : ${KEYCLOAK_PUBLIC_URL:-$PUBLIC_URL})"
   echo "  Front     : http://$TARGET_HOST:30080"
-  echo "  Keycloak  : http://$TARGET_HOST:30090  (console admin : admin / admin)"
+  echo "  Keycloak  : http://$TARGET_HOST:30090  (console admin : admin, mot de passe :"
+  echo "              kubectl get secret keycloak-admin-secret -n $NS -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d)"
   echo "  Gateway   : http://$TARGET_HOST:31803"
   echo "  Grafana   : kubectl port-forward -n $NS service/otel-lgtm 3000:3000  →  http://localhost:3000"
   if [ -n "${JENKINS_URL:-}" ]; then

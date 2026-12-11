@@ -15,6 +15,14 @@ spec:
       labels:
         app: api-gateway
     spec:
+      # Durcissement : pas de root, profil seccomp par défaut (UID 10001 = utilisateur des images)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -28,6 +36,11 @@ spec:
         - name: api-gateway
           image: api-gateway:latest
           imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true      # seul /tmp est inscriptible (volume tmp)
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 8090
@@ -66,6 +79,8 @@ spec:
             - name: JAVA_TOOL_OPTIONS
               value: "-javaagent:/otel/grafana-opentelemetry-java.jar -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: mtls
               mountPath: /etc/mtls
               readOnly: true
@@ -102,6 +117,9 @@ spec:
               memory: "1Gi"
               cpu: "1500m"
       volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
         - name: mtls
           secret:
             secretName: api-gateway-mtls
