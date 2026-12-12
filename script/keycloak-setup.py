@@ -3,7 +3,8 @@
 Prépare Keycloak pour la plateforme (idempotent) :
   - realm lorrconnect importé depuis realm-export.json s'il n'existe pas
   - clients publics du front (chabeille, cuvedesaulnes) s'ils n'existent pas
-  - rôles CLIENT et ADMIN sur le client haller (lus par les microservices dans resource_access.haller)
+  - rôles CLIENT et ADMIN du realm (lus par le front et les microservices dans realm_access.roles)
+  - migration : l'ancien client « haller » et ses rôles sont retirés (droits recopiés en rôles du realm)
   - compte APP_USER / APP_PASSWORD avec les deux rôles
   - attribut utilisateur numeroClient (exigé par commande-service pour passer commande) :
     déclaré dans le profil utilisateur, copié dans les jetons des clients du front,
@@ -132,13 +133,44 @@ def main():
         else:
             print(f"  = client {cid}")
 
-    # 3. Rôles sur le client haller
-    haller = client_uuid(token, "haller")
-    if not haller:
-        sys.exit("✘ client haller introuvable dans le realm")
+    # 3. Rôles du realm, valables pour les deux boutiques
     for role in ROLES:
-        status, _ = call("POST", f"/admin/realms/{REALM}/clients/{haller}/roles", token, {"name": role})
-        print(f"  + rôle {role}" if status == 201 else f"  = rôle {role}")
+        status, _ = call("POST", f"/admin/realms/{REALM}/roles", token, {"name": role})
+        print(f"  + rôle {role} (realm)" if status == 201 else f"  = rôle {role} (realm)")
+    realm_roles = {}
+    for role in ROLES:
+        status, r = call("GET", f"/admin/realms/{REALM}/roles/{role}", token)
+        if status != 200 or not r:
+            sys.exit(f"✘ rôle {role} du realm introuvable : HTTP {status}")
+        realm_roles[role] = {"id": r["id"], "name": r["name"]}
+
+    # 3 bis. Migration : l'ancien client « haller » portait les rôles. Chaque utilisateur qui les avait
+    #        reçoit les mêmes rôles au niveau du realm, puis le client est supprimé. Rien n'est supprimé
+    #        si une recopie échoue (relancer le script reprend là où il s'est arrêté).
+    haller = client_uuid(token, "haller")
+    if haller:
+        recopie_ok = True
+        for role in ROLES:
+            status, users = call("GET", f"/admin/realms/{REALM}/clients/{haller}/roles/{role}/users?max=10000", token)
+            if status == 404:
+                continue
+            if status != 200:
+                recopie_ok = False
+                print(f"  ✘ lecture des titulaires de haller/{role} : HTTP {status}")
+                continue
+            for u in users or []:
+                status, _ = call("POST", f"/admin/realms/{REALM}/users/{u['id']}/role-mappings/realm", token,
+                                 [realm_roles[role]])
+                if status == 204:
+                    print(f"  ✓ {u.get('username')} : {role} recopié en rôle du realm")
+                else:
+                    recopie_ok = False
+                    print(f"  ✘ {u.get('username')} : recopie de {role} : HTTP {status}")
+        if recopie_ok:
+            status, _ = call("DELETE", f"/admin/realms/{REALM}/clients/{haller}", token)
+            print("  ✓ ancien client haller supprimé" if status == 204 else f"  ✘ suppression du client haller : HTTP {status}")
+        else:
+            print("  ! client haller conservé : recopie incomplète, relancer le script")
 
     # 4. Attribut numeroClient : déclaré dans le profil utilisateur (Keycloak 24+ refuse sinon
     #    les attributs non déclarés), puis copié dans les jetons des clients du front
@@ -185,12 +217,9 @@ def main():
         print("  ✓ mot de passe à jour" if status == 204 else f"  ✘ mot de passe : HTTP {status}")
     elif not created:
         print("  = mot de passe inchangé (défini depuis une autre machine)")
-    roles = []
-    for role in ROLES:
-        _, r = call("GET", f"/admin/realms/{REALM}/clients/{haller}/roles/{role}", token)
-        roles.append({"id": r["id"], "name": r["name"]})
-    call("POST", f"/admin/realms/{REALM}/users/{user_id}/role-mappings/clients/{haller}", token, roles)
-    print("  ✓ rôles CLIENT + ADMIN attribués")
+    status, _ = call("POST", f"/admin/realms/{REALM}/users/{user_id}/role-mappings/realm", token,
+                     [realm_roles[r] for r in ROLES])
+    print("  ✓ rôles CLIENT + ADMIN attribués (realm)" if status == 204 else f"  ✘ rôles du compte : HTTP {status}")
 
     # 6. Numéro client du compte : renseigné seulement s'il est absent (une valeur saisie à la main est gardée)
     _, account = call("GET", f"/admin/realms/{REALM}/users/{user_id}", token)

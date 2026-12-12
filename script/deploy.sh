@@ -103,17 +103,15 @@ ADMIN_TOKEN=$(curl -s -X POST http://localhost:30090/realms/master/protocol/open
   -d "grant_type=password&client_id=admin-cli&username=admin&password=admin" \
   | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 
-CLIENT_ID=$(curl -s "http://localhost:30090/admin/realms/lorrconnect/clients?clientId=haller" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+# Rôles CLIENT et ADMIN du realm lorrconnect (plus de client « haller »)
 
-# Créez les rôles si absents
-curl -s -X POST "http://localhost:30090/admin/realms/lorrconnect/clients/$CLIENT_ID/roles" \
+# Créez les rôles du realm si absents
+curl -s -X POST "http://localhost:30090/admin/realms/lorrconnect/roles" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"CLIENT"}' 2>/dev/null || true
 
-curl -s -X POST "http://localhost:30090/admin/realms/lorrconnect/clients/$CLIENT_ID/roles" \
+curl -s -X POST "http://localhost:30090/admin/realms/lorrconnect/roles" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"ADMIN"}' 2>/dev/null || true
@@ -128,15 +126,15 @@ USER_ID=$(curl -s "http://localhost:30090/admin/realms/lorrconnect/users?usernam
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
-CLIENT_ROLE_ID=$(curl -s "http://localhost:30090/admin/realms/lorrconnect/clients/$CLIENT_ID/roles/CLIENT" \
+CLIENT_ROLE_ID=$(curl -s "http://localhost:30090/admin/realms/lorrconnect/roles/CLIENT" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
-ADMIN_ROLE_ID=$(curl -s "http://localhost:30090/admin/realms/lorrconnect/clients/$CLIENT_ID/roles/ADMIN" \
+ADMIN_ROLE_ID=$(curl -s "http://localhost:30090/admin/realms/lorrconnect/roles/ADMIN" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
-curl -s -X POST "http://localhost:30090/admin/realms/lorrconnect/users/$USER_ID/role-mappings/clients/$CLIENT_ID" \
+curl -s -X POST "http://localhost:30090/admin/realms/lorrconnect/users/$USER_ID/role-mappings/realm" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "[{\"id\":\"$CLIENT_ROLE_ID\",\"name\":\"CLIENT\"},{\"id\":\"$ADMIN_ROLE_ID\",\"name\":\"ADMIN\"}]" 2>/dev/null || true

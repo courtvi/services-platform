@@ -24,8 +24,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Même principe que commande-service : JWT Keycloak, rôles lus dans resource_access.haller
- * (ou realm_access en repli). La gestion des devis est réservée au rôle ADMIN.
+ * Même principe que commande-service : JWT Keycloak, rôles du realm (realm_access.roles).
+ * La gestion des devis est réservée au rôle ADMIN.
  */
 @Configuration
 @EnableWebFluxSecurity
@@ -74,11 +74,6 @@ public class SecurityConfig {
 
     @SuppressWarnings("unchecked")
     Collection<GrantedAuthority> extraireRoles(Jwt jwt) {
-        Map<String, Object> resourceAccess = jwt.getClaim("resource_access");
-        if (resourceAccess != null && resourceAccess.get("haller") instanceof Map<?, ?> haller
-                && haller.get(ROLES_KEY) instanceof List<?> roles) {
-            return versAuthorities((List<String>) roles);
-        }
         Map<String, Object> realmAccess = jwt.getClaim("realm_access");
         if (realmAccess != null && realmAccess.get(ROLES_KEY) instanceof List<?> roles) {
             return versAuthorities((List<String>) roles);

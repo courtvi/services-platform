@@ -14,15 +14,12 @@ export const authGuard: CanActivateFn = async () => {
 };
 
 /**
- * Rôle ADMIN : attribué sur le client Keycloak « haller » (script/keycloak-setup.py), là où les
- * microservices le lisent (resource_access.haller). Le front se connecte avec un autre client
- * (cuvedesaulnes, chabeille) : on cherche donc le rôle sur haller, puis sur le client courant et dans
- * les rôles du realm. Ce n'est qu'un affichage : chaque service vérifie lui-même le rôle.
+ * Rôle ADMIN : rôle du realm Keycloak lorrconnect (script/keycloak-setup.py), valable pour les deux
+ * boutiques et lu de la même façon par les microservices (realm_access.roles). Ce n'est qu'un
+ * affichage : chaque service vérifie lui-même le rôle.
  */
 export function estAdmin(keycloak: Keycloak): boolean {
-  return keycloak.hasResourceRole('ADMIN', 'haller')
-    || keycloak.hasResourceRole('ADMIN')
-    || keycloak.hasRealmRole('ADMIN');
+  return keycloak.hasRealmRole('ADMIN');
 }
 
 export const adminGuard: CanActivateFn = async (_route, state) => {

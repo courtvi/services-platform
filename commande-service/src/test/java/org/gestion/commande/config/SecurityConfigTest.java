@@ -17,11 +17,11 @@ class SecurityConfigTest {
     private final SecurityConfig securityConfig = new SecurityConfig();
 
     @Test
-    void extractRoles_shouldExtractFromResourceAccess() {
+    void extractRoles_shouldExtractFromRealmAccess() {
         Jwt jwt = mock(Jwt.class);
-        when(jwt.getClaim("resource_access")).thenReturn(Map.of(
-                "haller", Map.of("roles", List.of("CLIENT", "ADMIN"))
-        ));
+        when(jwt.getClaim("realm_access")).thenReturn(
+                Map.of("roles", List.of("CLIENT", "ADMIN"))
+        );
 
         Collection<GrantedAuthority> authorities = securityConfig.extractRolesForTest(jwt);
 
@@ -31,9 +31,12 @@ class SecurityConfigTest {
     }
 
     @Test
-    void extractRoles_shouldFallbackToRealmAccess() {
+    void extractRoles_shouldIgnoreClientRoles() {
+        // Les rôles d'un client Keycloak (ex. l'ancien « haller ») ne donnent plus aucun droit
         Jwt jwt = mock(Jwt.class);
-        when(jwt.getClaim("resource_access")).thenReturn(null);
+        when(jwt.getClaim("resource_access")).thenReturn(Map.of(
+                "haller", Map.of("roles", List.of("ADMIN"))
+        ));
         when(jwt.getClaim("realm_access")).thenReturn(
                 Map.of("roles", List.of("CLIENT"))
         );
@@ -48,7 +51,6 @@ class SecurityConfigTest {
     @Test
     void extractRoles_shouldReturnEmptyWhenNoClaims() {
         Jwt jwt = mock(Jwt.class);
-        when(jwt.getClaim("resource_access")).thenReturn(null);
         when(jwt.getClaim("realm_access")).thenReturn(null);
 
         Collection<GrantedAuthority> authorities = securityConfig.extractRolesForTest(jwt);

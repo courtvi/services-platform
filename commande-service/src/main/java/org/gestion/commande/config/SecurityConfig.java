@@ -96,21 +96,8 @@ public class SecurityConfig {
         return converter;
     }
 
-    // ✅ Extrait les rôles depuis resource_access.haller
+    // Rôles du realm Keycloak (realm_access.roles) : ADMIN et CLIENT valent pour les deux boutiques
     Collection<GrantedAuthority> extractRolesForTest(Jwt jwt) {
-
-        // ✅ Client roles (haller) — priorité
-        Map<String, Object> resourceAccess = jwt.getClaim("resource_access");
-        if (resourceAccess != null && resourceAccess.containsKey("haller")) {
-            Map<String, Object> hallerAccess =
-                    (Map<String, Object>) resourceAccess.get("haller");
-            List<String> roles = (List<String>) hallerAccess.get(ROLES_KEY);
-            return roles.stream()
-                    .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-                    .collect(Collectors.toList());
-        }
-
-        // Fallback — Realm roles
         Map<String, Object> realmAccess = jwt.getClaim("realm_access");
         if (realmAccess != null && realmAccess.containsKey(ROLES_KEY)) {
             List<String> roles = (List<String>) realmAccess.get(ROLES_KEY);

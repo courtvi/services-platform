@@ -122,14 +122,9 @@ public class SecurityConfig {
         return converter;
     }
 
-    /** Rôles lus dans resource_access.haller, ou realm_access en repli (comme commande-service). */
+    /** Rôles du realm Keycloak (realm_access.roles), comme les autres services. */
     @SuppressWarnings("unchecked")
     static Collection<GrantedAuthority> extraireRoles(Jwt jwt) {
-        Map<String, Object> resourceAccess = jwt.getClaim("resource_access");
-        if (resourceAccess != null && resourceAccess.get("haller") instanceof Map<?, ?> haller
-                && haller.get(ROLES_KEY) instanceof List<?> roles) {
-            return versAuthorities((List<String>) roles);
-        }
         Map<String, Object> realmAccess = jwt.getClaim("realm_access");
         if (realmAccess != null && realmAccess.get(ROLES_KEY) instanceof List<?> roles) {
             return versAuthorities((List<String>) roles);

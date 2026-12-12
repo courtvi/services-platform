@@ -9,7 +9,8 @@
 //   KEYCLOAK_URL  URL Keycloak (doit correspondre à l'issuer attendu par le service)
 //                                                      (défaut http://localhost:30090)
 //   KC_REALM      realm Keycloak                        (défaut lorrconnect)
-//   KC_CLIENT_ID  client public avec direct access grant (défaut haller)
+//   KC_CLIENT_ID  client public avec direct access grant (obligatoire sans ACCESS_TOKEN ;
+//                 l'ancien client « haller » n'existe plus)
 //   KC_USERNAME / KC_PASSWORD  utilisateur ayant le rôle CLIENT (obligatoires)
 //   ACCESS_TOKEN  JWT déjà obtenu : court-circuite l'authentification Keycloak
 
@@ -19,7 +20,7 @@ import { check, group, fail, sleep } from 'k6';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8082';
 const KEYCLOAK_URL = __ENV.KEYCLOAK_URL || 'http://localhost:30090';
 const KC_REALM = __ENV.KC_REALM || 'lorrconnect';
-const KC_CLIENT_ID = __ENV.KC_CLIENT_ID || 'haller';
+const KC_CLIENT_ID = __ENV.KC_CLIENT_ID || '';
 
 export const options = {
   scenarios: {
@@ -47,8 +48,8 @@ export function setup() {
   if (__ENV.ACCESS_TOKEN) {
     return { token: __ENV.ACCESS_TOKEN };
   }
-  if (!__ENV.KC_USERNAME || !__ENV.KC_PASSWORD) {
-    fail('Définir KC_USERNAME/KC_PASSWORD ou ACCESS_TOKEN');
+  if (!__ENV.KC_USERNAME || !__ENV.KC_PASSWORD || !KC_CLIENT_ID) {
+    fail('Définir KC_CLIENT_ID, KC_USERNAME et KC_PASSWORD, ou ACCESS_TOKEN');
   }
 
   const res = http.post(

@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import Keycloak from 'keycloak-js';
+import { estAdmin } from './auth.guard';
 
 export const mielAuthGuard: CanActivateFn = async () => {
   const keycloak = inject(Keycloak) as Keycloak;
@@ -22,7 +23,7 @@ export const mielAdminGuard: CanActivateFn = async () => {
     return false;
   }
 
-  if (!keycloak.hasResourceRole('ADMIN', 'chabeille')) {
+  if (!estAdmin(keycloak)) {
     return router.createUrlTree(['/boutiques/miel']);
   }
 
