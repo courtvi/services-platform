@@ -1,30 +1,34 @@
 // =============================================================================
-// Pipeline services-platform — même organisation que gk-production
-//   build + tests + couverture → analyses de sécurité → images + scan → SonarQube (+ quality gate)
-//   → push sur ghcr.io → déploiement sur k3s → test de fumée
+// Pipeline services-platform : orchestrateur, socle et contrôle nocturne (même organisation que gk-production)
 //
-// Exécuté sur l'agent Jenkins « wsl-ubuntu » (label « wsl ») qui tourne dans l'Ubuntu WSL : Docker et
-// k3s de l'Ubuntu y sont utilisés directement (le contrôleur Jenkins reste sous Windows ; Docker Desktop
-// n'est pas nécessaire). Tous les outils tournent dans des conteneurs :
-//   Build, tests, couverture    maven:3.9-eclipse-temurin-21 (JaCoCo), cache Maven partagé entre builds
-//   Secrets                     Gitleaks (bloquant)
-//   SAST                        Semgrep (règles java, secrets, dockerfile, kubernetes) : non bloquant
-//   Dépendances (SCA)           Trivy fs : pom.xml, package-lock.json, jars construits (bloquant)
-//   Dockerfiles et manifestes   Hadolint (bloquant sur les erreurs) + Trivy config (non bloquant)
-//   Images                      Trivy (bloquant : HIGH/CRITICAL corrigeables) + SBOM CycloneDX par image
-//   Images à déployer           seulement celles dont le code a changé depuis la version en service dans k3s
-//                               (script/select-images.sh) ; les autres gardent leur tag, sans redémarrage.
-//                               DEPLOY_ALL : tout reconstruire et redéployer.
-//   Qualité                     SonarQube (un projet par service) + quality gate (bloquant)
+// Build normal (à la main ou après un push) :
+//   1. Services modifiés      script/select-images.sh compare chaque service au commit de sa version en
+//                             service dans k3s (DEPLOY_ALL : tous). Les autres ne sont ni reconstruits ni redémarrés.
+//   2. Analyses de sécurité   sur tout le dépôt (socle, scripts, manifestes, tous les Dockerfiles)
+//   3. Pipelines des services un job dédié par service modifié, en parallèle, sur le même commit :
+//                             services-platform-<image> (ci/jobs/<image>.Jenkinsfile → ci/service.groovy) :
+//                             build + tests, analyses du service, image + scan Trivy + SBOM, SonarQube + quality
+//                             gate (Java), push sur ghcr.io, déploiement de ce seul service.
+//   4. Socle et configuration namespaces, secrets, mTLS, Keycloak, Postgres, collecteur OpenTelemetry et
+//                             manifestes de tous les services, chacun avec son tag en service (aucun redémarrage
+//                             sauf configuration modifiée) ; tableaux Grafana.
+//   5. Test de fumée
+// Chaque job dédié peut aussi être lancé seul (correctif d'un service).
+//
+// Contrôle de sécurité nocturne (vers 3 h, ou à la demande avec SECURITE_NUIT) : build et tests de tous les
+// modules, Gitleaks sur tout l'historique git, Semgrep, Trivy (dépendances, configuration), Hadolint, SonarQube
+// et Trivy sur les images qui tournent réellement dans k3s. Jamais de push ni de déploiement.
+//
+// Outils, tous en conteneurs sur l'agent « wsl-ubuntu » (label « wsl », Ubuntu WSL ; contrôleur sous Windows) :
+//   maven:3.9-eclipse-temurin-21 (JaCoCo), node:22-alpine, Gitleaks, Semgrep, Trivy, Hadolint, SonarQube.
 // « Bloquant » : build en échec avec STRICT (par défaut), sinon UNSTABLE ; dans les deux cas, ni push ni
 // déploiement (ils exigent un build entièrement vert).
-//
-// Contrôle de sécurité nocturne (vers 3 h, ou à la demande avec SECURITE_NUIT) : mêmes analyses (Gitleaks
-// sur tout l'historique git) + Trivy sur les images qui tournent réellement dans k3s. Jamais de push ni de
-// déploiement : une CVE publiée dans la journée fait échouer le build de la nuit, même sans changement de code.
+// L'orchestrateur n'occupe pas d'exécuteur pendant qu'il attend les jobs des services (agent par étape).
 //
 // Préparation (une seule fois)
-//   - Agent « wsl-ubuntu » (label « wsl ») : déjà installé pour gk-production (deploy/jenkins-agent.sh de ce projet).
+//   - Agent « wsl-ubuntu » (label « wsl ») : déjà installé pour gk-production.
+//   - Jobs dédiés : python3 ci/create-jobs.py (JENKINS_URL, JENKINS_USER, JENKINS_TOKEN) les crée à partir de
+//     la configuration de ce job.
 //   - Plugin SonarQube : serveur « SonarQube » déjà déclaré ; le token doit avoir le droit Browse sur les
 //     six projets (token utilisateur plutôt que Global Analysis Token), pour lire le quality gate.
 //   - Credentials :
@@ -33,12 +37,12 @@
 //       mtls-p12-password (Secret text) : mot de passe des keystores mTLS, identique d'un build à l'autre
 // =============================================================================
 pipeline {
-    agent { label 'wsl' }
+    agent none
 
     options {
         timestamps()
         disableConcurrentBuilds()      // un seul déploiement à la fois sur le cluster
-        timeout(time: 90, unit: 'MINUTES')
+        timeout(time: 120, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '15'))
     }
 
@@ -76,8 +80,6 @@ pipeline {
         // Coordonnées complètes : le préfixe « sonar: » n'est pas résolu par Maven sans pluginGroups
         SONAR_MVN      = 'org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar'
         MODULES        = 'eureka-server api-gateway produit-service client-service commande-service devis-service'
-        // Images de la plateforme (nom de l'image dans le registry)
-        IMAGES         = 'eureka-server api-gateway product-service client-service commande-service devis-service frontend'
         REGISTRY       = 'ghcr.io/courtvi'
         // Certificats mTLS et compte de connexion conservés sur l'agent, hors du workspace
         MTLS_OUT_DIR   = "${env.HOME}/.services-platform/mtls"
@@ -90,6 +92,7 @@ pipeline {
 
     stages {
         stage('Prérequis') {
+            agent { label 'wsl' }
             steps {
                 sh '''
                     docker version --format 'Docker {{.Server.Version}} ({{.Server.Os}})'
@@ -104,6 +107,8 @@ pipeline {
                     env.MOUNT = "-v ${env.WORKSPACE}:/usr/src -w /usr/src"
                     // Tag des images = commit court : chaque build déploie exactement ce qui a été testé
                     env.IMAGE_TAG = sh(returnStdout: true, script: 'git rev-parse --short HEAD').trim()
+                    // Commit complet transmis aux pipelines des services : ils construisent exactement celui-ci
+                    env.COMMIT = sh(returnStdout: true, script: 'git rev-parse HEAD').trim()
                     def parCron = !currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause').isEmpty()
                     env.NIGHTLY = (parCron || params.SECURITE_NUIT) ? 'true' : 'false'
                     echo "Commit ${env.IMAGE_TAG}"
@@ -115,11 +120,15 @@ pipeline {
             }
         }
 
-        stage('Images à déployer') {
-            // Seules les images dont le code a changé depuis la version en service dans k3s sont
-            // reconstruites, scannées, poussées et redéployées ; les autres gardent leur tag et leurs
-            // pods ne redémarrent pas (script/select-images.sh). DEPLOY_ALL : toutes.
-            when { environment name: 'NIGHTLY', value: 'false' }
+        stage('Services modifiés') {
+            agent { label 'wsl' }
+            // Seuls les services dont le code a changé depuis la version en service dans k3s passent par
+            // leur pipeline dédié ; les autres gardent leur tag et leurs pods ne redémarrent pas
+            // (script/select-images.sh). DEPLOY_ALL : tous.
+            when {
+                beforeAgent true
+                environment name: 'NIGHTLY', value: 'false'
+            }
             steps {
                 withCredentials([file(credentialsId: 'k3s-kubeconfig', variable: 'KUBECONFIG')]) {
                     script {
@@ -129,13 +138,18 @@ pipeline {
                             def i = l.indexOf('='); [(l.substring(0, i)): l.substring(i + 1)] }
                         env.BUILD_IMAGES = valeurs['BUILD_IMAGES'] ?: ''
                         env.IMAGE_TAGS = valeurs['IMAGE_TAGS'] ?: ''
-                        currentBuild.description = env.BUILD_IMAGES ? "Images : ${env.BUILD_IMAGES}" : 'Aucune image à redéployer'
+                        currentBuild.description = env.BUILD_IMAGES ? "Services : ${env.BUILD_IMAGES}" : 'Aucun service modifié'
                     }
                 }
             }
         }
 
         stage('Build, tests et couverture') {
+            agent { label 'wsl' }
+            when {
+                beforeAgent true
+                environment name: 'NIGHTLY', value: 'true'
+            }
             steps {
                 sh 'docker run --rm $MOUNT -v $M2_CACHE:/root/.m2 $MAVEN_IMAGE $MVN clean verify'
             }
@@ -147,6 +161,7 @@ pipeline {
         }
 
         stage('Analyses de sécurité') {
+            agent { label 'wsl' }
             parallel {
                 stage('Secrets (Gitleaks)') {
                     steps {
@@ -200,45 +215,14 @@ pipeline {
             }
         }
 
-        stage('Images et scan Trivy') {
-            when {
-                allOf {
-                    environment name: 'NIGHTLY', value: 'false'
-                    expression { env.BUILD_IMAGES?.trim() }
-                }
-            }
-            steps {
-                // Construction locale sans push : les images ne partent sur ghcr.io qu'une fois scannées.
-                // Uniquement les images modifiées (BUILD_IMAGES, étape « Images à déployer »).
-                sh 'MODE=build ONLY_IMAGES="$BUILD_IMAGES" bash script/build-push.sh'
-                sh '''
-                    for name in $BUILD_IMAGES; do
-                      ref="$REGISTRY/$name:$IMAGE_TAG"
-                      # SBOM CycloneDX : inventaire complet des composants de l'image, archivé avec le build
-                      docker run --rm $MOUNT $DOCKER_SOCK -v $TRIVY_CACHE:/root/.cache/ $TRIVY_IMAGE image --quiet \
-                        --format cyclonedx --output "reports/sbom-$name.cdx.json" "$ref"
-                      docker run --rm $MOUNT $DOCKER_SOCK -v $TRIVY_CACHE:/root/.cache/ $TRIVY_IMAGE image --quiet \
-                        --severity HIGH,CRITICAL --ignore-unfixed --format sarif --output "reports/trivy-image-$name.sarif" "$ref"
-                    done
-                '''
-                securityGate('Trivy : vulnérabilité HIGH/CRITICAL corrigeable dans une image') {
-                    sh '''
-                        status=0
-                        for name in $BUILD_IMAGES; do
-                          echo "== $name"
-                          docker run --rm $DOCKER_SOCK -v $TRIVY_CACHE:/root/.cache/ $TRIVY_IMAGE image --quiet \
-                            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$REGISTRY/$name:$IMAGE_TAG" || status=1
-                        done
-                        exit $status
-                    '''
-                }
-            }
-        }
-
         stage('Images en service (Trivy)') {
+            agent { label 'wsl' }
             // Uniquement la nuit : les images en service ne sont pas reconstruites tant que personne ne
             // déploie, alors que de nouvelles CVE sont publiées chaque jour.
-            when { environment name: 'NIGHTLY', value: 'true' }
+            when {
+                beforeAgent true
+                environment name: 'NIGHTLY', value: 'true'
+            }
             steps {
                 withCredentials([
                     usernamePassword(credentialsId: 'ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
@@ -288,7 +272,14 @@ pipeline {
         }
 
         stage('SonarQube') {
-            when { expression { params.RUN_SONAR } }
+            agent { label 'wsl' }
+            when {
+                beforeAgent true
+                allOf {
+                    environment name: 'NIGHTLY', value: 'true'
+                    expression { params.RUN_SONAR }
+                }
+            }
             steps {
                 withSonarQubeEnv('SonarQube') {
                     // Un projet Sonar par service ; couverture lue dans target/site/jacoco/jacoco.xml.
@@ -307,76 +298,78 @@ pipeline {
         }
 
         stage('Quality gate') {
-            when { expression { params.RUN_SONAR && params.QUALITY_GATE } }
+            agent { label 'wsl' }
+            when {
+                beforeAgent true
+                allOf {
+                    environment name: 'NIGHTLY', value: 'true'
+                    expression { params.RUN_SONAR && params.QUALITY_GATE }
+                }
+            }
             steps {
                 // Interrogation active de SonarQube, comme pour gk-production (pas de webhook) : pour chaque
                 // service, lit le ceTaskId écrit par l'analyse, attend la fin du traitement et vérifie le verdict.
                 withSonarQubeEnv('SonarQube') {
                     timeout(time: 10, unit: 'MINUTES') {
-                        sh '''
-                            python3 - <<'EOF'
-import base64, glob, json, os, time, urllib.error, urllib.request
-host = os.environ['SONAR_HOST_URL'].rstrip('/')
-auth = 'Basic ' + base64.b64encode((os.environ['SONAR_AUTH_TOKEN'] + ':').encode()).decode()
-
-def get(path):
-    req = urllib.request.Request(host + path, headers={'Authorization': auth})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.load(r)
-
-reports = sorted(glob.glob('*/target/sonar/report-task.txt'))
-if not reports:
-    raise SystemExit('Aucune analyse SonarQube trouvée (*/target/sonar/report-task.txt)')
-failed = []
-for path in reports:
-    props = dict(l.strip().split('=', 1) for l in open(path) if '=' in l)
-    project = props.get('projectKey', path.split('/')[0])
-    while True:
-        task = get('/api/ce/task?id=' + props['ceTaskId'])['task']
-        if task['status'] in ('SUCCESS', 'FAILED', 'CANCELED'):
-            break
-        time.sleep(3)
-    if task['status'] != 'SUCCESS':
-        print(project, ': analyse en échec (', task['status'], ')')
-        failed.append(project)
-        continue
-    try:
-        qg = get('/api/qualitygates/project_status?analysisId=' + task['analysisId'])['projectStatus']
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f'Lecture du quality gate refusée (HTTP {e.code}) : le token doit avoir le droit '
-                         'Browse sur les projets (token utilisateur plutôt que Global Analysis Token).')
-    print(project, ':', qg['status'], '—', props.get('dashboardUrl', ''))
-    for c in qg.get('conditions', []):
-        if c['status'] != 'OK':
-            print('  ✗', c['metricKey'], '=', c.get('actualValue'), c['comparator'], c.get('errorThreshold'))
-    if qg['status'] not in ('OK', 'NONE'):
-        failed.append(project)
-raise SystemExit('Quality gate en échec : ' + ', '.join(failed) if failed else 0)
-EOF
-                        '''
+                        sh 'python3 ci/quality-gate.py'
                     }
                 }
             }
         }
 
-        stage('Push → ghcr.io') {
-            // Uniquement si tout est vert : une image qui n'a pas passé les analyses n'est jamais publiée
+        stage('Pipelines des services') {
+            // Un job dédié par service modifié (ci/jobs/<image>.Jenkinsfile, créé par ci/create-jobs.py) :
+            // build, tests, analyses, image, SonarQube, push et déploiement de ce seul service, sur le même
+            // commit. Lancés en parallèle ; cette étape n'occupe pas d'exécuteur sur l'agent pendant l'attente.
             when {
                 allOf {
-                    expression { params.PUSH }
                     environment name: 'NIGHTLY', value: 'false'
                     expression { env.BUILD_IMAGES?.trim() }
-                    expression { currentBuild.currentResult == 'SUCCESS' }
                 }
             }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
-                    sh 'MODE=push ONLY_IMAGES="$BUILD_IMAGES" bash script/build-push.sh'
+                script {
+                    def resultats = [:]
+                    def lancements = [:]
+                    for (String nom in env.BUILD_IMAGES.trim().split(/\s+/)) {
+                        def image = nom   // copie locale : chaque branche parallèle garde son service
+                        lancements[image] = {
+                            def b = build job: "services-platform-${image}", propagate: false, wait: true, parameters: [
+                                string(name: 'COMMIT', value: env.COMMIT),
+                                booleanParam(name: 'RUN_SONAR', value: params.RUN_SONAR),
+                                booleanParam(name: 'QUALITY_GATE', value: params.QUALITY_GATE),
+                                booleanParam(name: 'STRICT', value: params.STRICT),
+                                booleanParam(name: 'PUSH', value: params.PUSH),
+                                booleanParam(name: 'DEPLOY', value: params.DEPLOY),
+                                string(name: 'TARGET_HOST', value: params.TARGET_HOST),
+                                string(name: 'PUBLIC_URL', value: params.PUBLIC_URL),
+                                string(name: 'KEYCLOAK_PUBLIC_URL', value: params.KEYCLOAK_PUBLIC_URL)
+                            ]
+                            resultats[image] = b.result
+                            echo "${image} : ${b.result} — ${b.absoluteUrl}"
+                        }
+                    }
+                    parallel lancements
+                    def echecs = []
+                    def instables = []
+                    def resume = []
+                    for (String image in resultats.keySet()) {
+                        def r = resultats[image]
+                        resume << "${image} ${r}"
+                        if (r == 'FAILURE' || r == 'ABORTED') { echecs << image }
+                        if (r == 'UNSTABLE') { instables << image }
+                    }
+                    currentBuild.description = resume.join(', ')
+                    if (echecs) { error "Pipeline(s) en échec : ${echecs.join(', ')}" }
+                    if (instables) { unstable "Pipeline(s) instable(s) : ${instables.join(', ')}" }
                 }
             }
         }
 
-        stage('Déploiement k3s') {
+        stage('Socle et configuration') {
+            // Namespaces, secrets, mTLS, Keycloak, Postgres, collecteur, manifestes de tous les services avec
+            // le tag en service de chacun (IMAGE_TAGS) : rien ne redémarre sauf une configuration modifiée.
+            agent { label 'wsl' }
             when {
                 allOf {
                     expression { params.DEPLOY }
@@ -390,13 +383,13 @@ EOF
                     file(credentialsId: 'k3s-kubeconfig', variable: 'KUBECONFIG'),
                     string(credentialsId: 'mtls-p12-password', variable: 'P12_PASSWORD')
                 ]) {
-                    // IMAGE_TAGS : les images inchangées gardent leur tag en service (pas de redémarrage)
                     sh 'bash script/deploy-registry.sh'
                 }
             }
         }
 
         stage('Test de fumée') {
+            agent { label 'wsl' }
             when {
                 allOf {
                     expression { params.DEPLOY }
@@ -412,18 +405,13 @@ EOF
 
     post {
         always {
-            archiveArtifacts artifacts: 'reports/**, **/target/site/jacoco/jacoco.xml', allowEmptyArchive: true, fingerprint: true
-            // rend à l'utilisateur de l'agent les fichiers écrits par les conteneurs (root)
-            sh 'docker run --rm -v "$WORKSPACE:/w" $MAVEN_IMAGE chown -R "$(id -u):$(id -g)" /w || true'
-            // images locales du build : elles sont sur ghcr.io (ou rejetées), k3s ne les utilise pas
-            sh '''
-                [ -n "${IMAGE_TAG:-}" ] || exit 0
-                for name in $IMAGES; do
-                  docker image rm "$REGISTRY/$name:$IMAGE_TAG" "$REGISTRY/$name:latest" >/dev/null 2>&1 || true
-                done
-            '''
+            node('wsl') {
+                archiveArtifacts artifacts: 'reports/**, **/target/site/jacoco/jacoco.xml', allowEmptyArchive: true, fingerprint: true
+                // rend à l'utilisateur de l'agent les fichiers écrits par les conteneurs (root)
+                sh 'docker run --rm -v "$WORKSPACE:/w" $MAVEN_IMAGE chown -R "$(id -u):$(id -g)" /w || true'
+            }
         }
-        success  { echo "Pipeline réussi ✅ — ${env.BUILD_IMAGES ? 'images reconstruites : ' + env.BUILD_IMAGES + ' (' + env.IMAGE_TAG + ')' : 'aucune image reconstruite'}" }
+        success  { echo "Pipeline réussi ✅ — ${env.BUILD_IMAGES ? 'services redéployés : ' + env.BUILD_IMAGES + ' (' + env.IMAGE_TAG + ')' : 'aucun service modifié'}" }
         unstable { echo 'Pipeline instable ⚠️ — voir les rapports de sécurité (Artifacts) et SonarQube' }
         failure  { echo 'Pipeline en échec ❌' }
     }

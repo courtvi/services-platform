@@ -153,6 +153,38 @@ setup_mtls() {
 }
 
 # --- Attente du démarrage -----------------------------------------------------
+# Variante des manifestes : publique (adresse Internet, PUBLIC_URL) ou locale. Définit KUSTOMIZE_DIR, ADMIN_URL.
+select_variant() {
+  if [ -n "${PUBLIC_URL:-}" ]; then
+    PUBLIC_URL="${PUBLIC_URL%/}"
+    [[ "$PUBLIC_URL" =~ ^https:// ]] || fail "PUBLIC_URL doit commencer par https:// (Keycloak l'exige hors localhost)"
+    KEYCLOAK_PUBLIC_URL="${KEYCLOAK_PUBLIC_URL:-$PUBLIC_URL}"
+    KEYCLOAK_PUBLIC_URL="${KEYCLOAK_PUBLIC_URL%/}"
+    [[ "$KEYCLOAK_PUBLIC_URL" =~ ^https:// ]] || fail "KEYCLOAK_PUBLIC_URL doit commencer par https://"
+    export PUBLIC_URL KEYCLOAK_PUBLIC_URL
+    KUSTOMIZE_DIR="$ROOT/k8s-overlays/public"
+    ADMIN_URL="http://$TARGET_HOST:30090"
+  else
+    KUSTOMIZE_DIR="$ROOT/k8s"
+    ADMIN_URL=""
+  fi
+}
+
+# Manifestes prêts à appliquer, sur la sortie standard. kustomize réécrit les images vers
+# ghcr.io/courtvi/<image>:latest ; on y met le registry et le tag déployés (IMAGE_TAGS « nom=tag … »
+# par image, sinon IMAGE_TAG), puis l'adresse publique à la place des marqueurs de la variante « public ».
+render_manifests() {
+  local tag_sed=() it
+  for it in ${IMAGE_TAGS:-}; do
+    [[ "$it" =~ ^[a-z0-9-]+=[A-Za-z0-9._-]+$ ]] || fail "IMAGE_TAGS invalide : $it"
+    tag_sed+=(-e "s#image: ghcr\.io/courtvi/${it%%=*}:latest#image: ${REGISTRY}/${it%%=*}:${it#*=}#")
+  done
+  kubectl kustomize "$(native_path "$KUSTOMIZE_DIR")" \
+    | sed -E "${tag_sed[@]}" -e "s#image: ghcr\.io/courtvi/([a-z0-9-]+):latest#image: ${REGISTRY}/\1:${IMAGE_TAG}#" \
+             -e "s#__PUBLIC_URL__#${PUBLIC_URL:-}#g" \
+             -e "s#__KEYCLOAK_URL__#${KEYCLOAK_PUBLIC_URL:-}#g" -e "s#__ADMIN_URL__#${ADMIN_URL:-}#g"
+}
+
 wait_for() {  # wait_for <deployment> <namespace> <timeout>
   if kubectl rollout status deployment/"$1" -n "$2" --timeout="$3" >/dev/null 2>&1; then
     ok "$1"

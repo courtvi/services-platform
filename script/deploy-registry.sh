@@ -49,37 +49,13 @@ ok "ghcr-pull dans $NS et default"
 create_app_secrets
 setup_mtls
 
-# Variante des manifestes : publique (adresse Internet) ou locale
-if [ -n "${PUBLIC_URL:-}" ]; then
-  PUBLIC_URL="${PUBLIC_URL%/}"
-  [[ "$PUBLIC_URL" =~ ^https:// ]] || fail "PUBLIC_URL doit commencer par https:// (Keycloak l'exige hors localhost)"
-  KEYCLOAK_PUBLIC_URL="${KEYCLOAK_PUBLIC_URL:-$PUBLIC_URL}"
-  KEYCLOAK_PUBLIC_URL="${KEYCLOAK_PUBLIC_URL%/}"
-  [[ "$KEYCLOAK_PUBLIC_URL" =~ ^https:// ]] || fail "KEYCLOAK_PUBLIC_URL doit commencer par https://"
-  export KEYCLOAK_PUBLIC_URL
-  KUSTOMIZE_DIR="$ROOT/k8s-overlays/public"
-  ADMIN_URL="http://$TARGET_HOST:30090"
-else
-  KUSTOMIZE_DIR="$ROOT/k8s"
-fi
-
+select_variant
 log "Manifestes (images $REGISTRY/*:$IMAGE_TAG${PUBLIC_URL:+, adresse publique $PUBLIC_URL})"
-# kustomize réécrit les images vers ghcr.io/courtvi/<image>:latest ; on y met le registry et le tag déployés,
-# puis l'adresse publique à la place des marqueurs de la variante « public ».
-# Un changement d'image ou de configuration redéploie les pods concernés.
-prepare_postgres_strategy
-# Tag par image d'abord (IMAGE_TAGS), puis IMAGE_TAG pour les autres
-TAG_SED=()
-for it in ${IMAGE_TAGS:-}; do
-  [[ "$it" =~ ^[a-z0-9-]+=[A-Za-z0-9._-]+$ ]] || fail "IMAGE_TAGS invalide : $it"
-  TAG_SED+=(-e "s#image: ghcr\.io/courtvi/${it%%=*}:latest#image: ${REGISTRY}/${it%%=*}:${it#*=}#")
-done
 [ -z "${IMAGE_TAGS:-}" ] || ok "tags : $IMAGE_TAGS"
-kubectl kustomize "$(native_path "$KUSTOMIZE_DIR")" \
-  | sed -E "${TAG_SED[@]}" -e "s#image: ghcr\.io/courtvi/([a-z0-9-]+):latest#image: ${REGISTRY}/\1:${IMAGE_TAG}#" \
-           -e "s#__PUBLIC_URL__#${PUBLIC_URL:-}#g" \
-           -e "s#__KEYCLOAK_URL__#${KEYCLOAK_PUBLIC_URL:-}#g" -e "s#__ADMIN_URL__#${ADMIN_URL:-}#g" \
-  | kubectl apply -f -
+# Un changement d'image ou de configuration redéploie les pods concernés ; une image qui garde son tag
+# (IMAGE_TAGS) n'est pas redémarrée.
+prepare_postgres_strategy
+render_manifests | kubectl apply -f -
 
 wait_platform
 setup_db_monitoring
