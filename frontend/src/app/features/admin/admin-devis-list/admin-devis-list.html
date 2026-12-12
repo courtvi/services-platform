@@ -10,25 +10,46 @@
   @if (creationOuverte()) {
   <section class="carte creation" aria-labelledby="creation-titre">
     <h2 id="creation-titre">Nouveau devis</h2>
-    @if (clientsTries().length === 0) {
-    <p class="aide">Aucun client disponible : créez d'abord le client dans client-service.</p>
-    } @else {
-    <form (ngSubmit)="creer()" class="creation-form">
-      <label>
-        Client
-        <select name="client" [ngModel]="clientChoisi()" (ngModelChange)="clientChoisi.set($event)" required>
-          <option [ngValue]="null" disabled>Choisir un client…</option>
-          @for (c of clientsTries(); track c.id) {
-          <option [ngValue]="c.id">{{ c.firstName }} {{ c.lastName }}@if (c.mail) { · {{ c.mail }} }</option>
-          }
-        </select>
-      </label>
-      <button type="submit" class="btn btn-primaire" [disabled]="clientChoisi() === null || creationEnCours()">
-        {{ creationEnCours() ? 'Création…' : 'Créer le brouillon' }}
-      </button>
-      <button type="button" class="btn" (click)="creationOuverte.set(false)">Annuler</button>
-    </form>
+    @if (clientsErreur()) {
+    <div class="avertissement" role="status">Liste des clients indisponible : {{ clientsErreur() }}</div>
     }
+    <form (ngSubmit)="creer()" class="creation-form-bloc">
+      @if (!nouveauClient()) {
+      <div class="creation-form">
+        <label>
+          Client
+          <select name="client" [ngModel]="clientChoisi()" (ngModelChange)="clientChoisi.set($event)">
+            <option [ngValue]="null" disabled>Choisir un client…</option>
+            @for (c of clientsTries(); track c.id) {
+            <option [ngValue]="c.id">{{ c.firstName }} {{ c.lastName }}@if (c.mail) { · {{ c.mail }} }</option>
+            }
+          </select>
+        </label>
+      </div>
+      <button type="button" class="lien" (click)="nouveauClient.set(true)">+ Le client n'existe pas encore : le créer</button>
+      } @else {
+      <p class="aide">Nouveau client : il est enregistré dans client-service, puis le devis est créé pour lui.</p>
+      <div class="client-grille">
+        <label>Prénom <input name="prenom" required autocomplete="off" [ngModel]="prenom()" (ngModelChange)="prenom.set($event)"></label>
+        <label>Nom <input name="nom" required autocomplete="off" [ngModel]="nom()" (ngModelChange)="nom.set($event)"></label>
+        <label>E-mail <input name="mail" type="email" autocomplete="off" [ngModel]="mail()" (ngModelChange)="mail.set($event)"></label>
+        <label>Téléphone <input name="telephone" type="tel" autocomplete="off" [ngModel]="telephone()" (ngModelChange)="telephone.set($event)"></label>
+        <label class="pleine-largeur">Adresse <input name="adresse" autocomplete="off" [ngModel]="adresse()" (ngModelChange)="adresse.set($event)"></label>
+      </div>
+      @if (clientsTries().length > 0) {
+      <button type="button" class="lien" (click)="nouveauClient.set(false)">← Choisir plutôt un client existant</button>
+      }
+      }
+      @if (creationErreur()) {
+      <div class="alerte" role="alert">{{ creationErreur() }}</div>
+      }
+      <div class="actions">
+        <button type="submit" class="btn btn-primaire" [disabled]="!peutCreer() || creationEnCours()">
+          {{ creationEnCours() ? 'Création…' : (nouveauClient() ? 'Créer le client et le devis' : 'Créer le brouillon') }}
+        </button>
+        <button type="button" class="btn" (click)="creationOuverte.set(false)">Annuler</button>
+      </div>
+    </form>
   </section>
   }
 

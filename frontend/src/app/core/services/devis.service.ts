@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  Client, Devis, DevisRequest, EnvoiRequest, LigneDevisRequest, ProduitCatalogue, StatutVersion, VersionDevis
+  Client, ClientRequest, Devis, DevisRequest, EnvoiRequest, LigneDevisRequest, ProduitCatalogue, StatutVersion, VersionDevis
 } from '../models/devis.model';
 import { environment } from '../../environments/environment';
 
@@ -50,6 +50,10 @@ export class DevisService {
 
   clients(): Observable<Client[]> {
     return this.http.get<Client[]>(environment.apiUrl + '/api/clients');
+  }
+
+  creerClient(request: ClientRequest): Observable<Client> {
+    return this.http.post<Client>(environment.apiUrl + '/api/clients', request);
   }
 
   produits(): Observable<ProduitCatalogue[]> {

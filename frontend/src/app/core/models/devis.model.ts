@@ -49,6 +49,15 @@ export interface EnvoiRequest {
   commentaire: string | null;
 }
 
+/** Création d'un client dans client-service (prénom et nom obligatoires). */
+export interface ClientRequest {
+  firstName: string;
+  lastName: string;
+  telephone: string | null;
+  mail: string | null;
+  adresse: string | null;
+}
+
 /** Client tel que renvoyé par client-service (/api/clients, rôle ADMIN). */
 export interface Client {
   id: number;

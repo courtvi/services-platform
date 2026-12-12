@@ -3,7 +3,7 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, switchMap } from 'rxjs/operators';
 import { Client, Devis, StatutVersion, VersionDevis } from '../../../core/models/devis.model';
 import {
   DevisService, LIBELLES_STATUT, joursRestants, messageErreur, nomClient, statutAffiche, totaux, versionCourante
@@ -48,10 +48,20 @@ export class AdminDevisList implements OnInit {
   filtre = signal<Filtre>('TOUS');
   recherche = signal('');
 
-  // Création d'un devis : choix du client
+  /** Message si client-service n'a pas répondu (la liste des devis reste utilisable). */
+  clientsErreur = signal<string | null>(null);
+
+  // Création d'un devis : client existant, ou nouveau client créé dans la foulée
   creationOuverte = signal(false);
   clientChoisi = signal<number | null>(null);
+  nouveauClient = signal(false);
+  prenom = signal('');
+  nom = signal('');
+  mail = signal('');
+  telephone = signal('');
+  adresse = signal('');
   creationEnCours = signal(false);
+  creationErreur = signal<string | null>(null);
 
   lignes = computed<LigneListe[]>(() => {
     const clients = this.clients();
@@ -106,10 +116,14 @@ export class AdminDevisList implements OnInit {
   charger(): void {
     this.loading.set(true);
     this.error.set(null);
+    this.clientsErreur.set(null);
     forkJoin({
       devis: this.devisService.lister(),
       // Sans client-service, la liste reste utilisable : les clients s'affichent par numéro
-      clients: this.devisService.clients().pipe(catchError(() => of([] as Client[])))
+      clients: this.devisService.clients().pipe(catchError((e) => {
+        this.clientsErreur.set(messageErreur(e));
+        return of([] as Client[]);
+      }))
     }).subscribe({
       next: ({ devis, clients }) => {
         this.devis.set(devis);
@@ -129,14 +143,32 @@ export class AdminDevisList implements OnInit {
 
   ouvrirCreation(): void {
     this.clientChoisi.set(null);
+    // Sans client existant, on propose directement d'en créer un
+    this.nouveauClient.set(this.clients().size === 0);
+    this.prenom.set(''); this.nom.set(''); this.mail.set(''); this.telephone.set(''); this.adresse.set('');
+    this.creationErreur.set(null);
     this.creationOuverte.set(true);
   }
 
+  peutCreer(): boolean {
+    return this.nouveauClient()
+      ? !!this.prenom().trim() && !!this.nom().trim()
+      : this.clientChoisi() !== null;
+  }
+
+  /** Crée le devis (brouillon v1), après avoir créé le client s'il est nouveau, puis ouvre le devis. */
   creer(): void {
-    const clientId = this.clientChoisi();
-    if (clientId == null) return;
+    if (!this.peutCreer() || this.creationEnCours()) return;
+    const vide = (v: string) => v.trim() || null;
+    const clientId$ = this.nouveauClient()
+      ? this.devisService.creerClient({
+          firstName: this.prenom().trim(), lastName: this.nom().trim(),
+          mail: vide(this.mail()), telephone: vide(this.telephone()), adresse: vide(this.adresse())
+        }).pipe(switchMap((c) => of(c.id)))
+      : of(this.clientChoisi()!);
     this.creationEnCours.set(true);
-    this.devisService.creer({ clientId }).subscribe({
+    this.creationErreur.set(null);
+    clientId$.pipe(switchMap((clientId) => this.devisService.creer({ clientId }))).subscribe({
       next: (d) => {
         this.creationEnCours.set(false);
         this.creationOuverte.set(false);
@@ -144,7 +176,7 @@ export class AdminDevisList implements OnInit {
       },
       error: (e) => {
         this.creationEnCours.set(false);
-        this.error.set(messageErreur(e));
+        this.creationErreur.set(messageErreur(e));
       }
     });
   }
