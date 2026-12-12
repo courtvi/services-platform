@@ -1,0 +1,122 @@
+import { inject, Injectable } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import {
+  Client, Devis, DevisRequest, EnvoiRequest, LigneDevisRequest, ProduitCatalogue, StatutVersion, VersionDevis
+} from '../models/devis.model';
+import { environment } from '../../environments/environment';
+
+/** Appels à devis-service, client-service et produit-service pour le back-office des devis. */
+@Injectable({ providedIn: 'root' })
+export class DevisService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = environment.apiUrl + '/api/devis';
+
+  lister(): Observable<Devis[]> {
+    return this.http.get<Devis[]>(this.apiUrl);
+  }
+
+  detail(id: number): Observable<Devis> {
+    return this.http.get<Devis>(`${this.apiUrl}/${id}`);
+  }
+
+  creer(request: DevisRequest): Observable<Devis> {
+    return this.http.post<Devis>(this.apiUrl, request);
+  }
+
+  ajouterLigne(id: number, request: LigneDevisRequest): Observable<Devis> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/lignes`, request);
+  }
+
+  supprimerLigne(id: number, ligneId: number): Observable<Devis> {
+    return this.http.delete<Devis>(`${this.apiUrl}/${id}/lignes/${ligneId}`);
+  }
+
+  envoyer(id: number, request: EnvoiRequest): Observable<Devis> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/envoyer`, request);
+  }
+
+  accepter(id: number): Observable<Devis> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/accepter`, {});
+  }
+
+  refuser(id: number): Observable<Devis> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/refuser`, {});
+  }
+
+  nouvelleVersion(id: number): Observable<Devis> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/versions`, {});
+  }
+
+  clients(): Observable<Client[]> {
+    return this.http.get<Client[]>(environment.apiUrl + '/api/clients');
+  }
+
+  produits(): Observable<ProduitCatalogue[]> {
+    return this.http.get<ProduitCatalogue[]>(environment.apiUrl + '/api/products');
+  }
+}
+
+// ----------------------------------------------------------------------------- règles d'affichage
+
+/** Statut affiché : une version envoyée dont la date de validité est dépassée apparaît « expirée ». */
+export type StatutAffiche = StatutVersion;
+
+export const LIBELLES_STATUT: Record<StatutVersion, string> = {
+  BROUILLON: 'Brouillon',
+  ENVOYEE: 'Envoyée',
+  ACCEPTEE: 'Acceptée',
+  REFUSEE: 'Refusée',
+  EXPIREE: 'Expirée',
+  REMPLACEE: 'Remplacée'
+};
+
+/** Date du jour au format ISO (AAAA-MM-JJ), comme les dates renvoyées par l'API. */
+export function aujourdhui(maintenant: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${maintenant.getFullYear()}-${p(maintenant.getMonth() + 1)}-${p(maintenant.getDate())}`;
+}
+
+export function versionCourante(devis: Devis): VersionDevis | undefined {
+  return devis.versions.reduce<VersionDevis | undefined>(
+    (der, v) => (!der || v.numeroVersion > der.numeroVersion ? v : der), undefined);
+}
+
+export function statutAffiche(v: VersionDevis, jour: string = aujourdhui()): StatutAffiche {
+  if (v.statut === 'ENVOYEE' && v.dateValidite && v.dateValidite < jour) return 'EXPIREE';
+  return v.statut;
+}
+
+/** Jours restants avant la fin de validité (0 = dernier jour), ou null sans date. */
+export function joursRestants(v: VersionDevis, jour: string = aujourdhui()): number | null {
+  if (!v.dateValidite) return null;
+  const ms = Date.parse(v.dateValidite + 'T00:00:00') - Date.parse(jour + 'T00:00:00');
+  return Math.round(ms / 86_400_000);
+}
+
+/** Totaux : figés à l'envoi ; en brouillon, recalculés à partir des lignes (provisoires). */
+export function totaux(v: VersionDevis): { ht: number; tva: number; ttc: number; provisoire: boolean } {
+  if (v.totalTTC != null && v.totalHT != null && v.totalTVA != null) {
+    return { ht: v.totalHT, tva: v.totalTVA, ttc: v.totalTTC, provisoire: false };
+  }
+  const ht = v.lignes.reduce((s, l) => s + l.totalLigneHT, 0);
+  const ttc = v.lignes.reduce((s, l) => s + l.totalLigneTTC, 0);
+  return { ht, tva: ttc - ht, ttc, provisoire: true };
+}
+
+/** Message lisible d'une erreur HTTP : devis-service renvoie le motif en texte (400 / 409). */
+export function messageErreur(e: unknown): string {
+  if (e instanceof HttpErrorResponse) {
+    if (typeof e.error === 'string' && e.error.trim()) return e.error;
+    if (e.status === 403) return 'Accès refusé : la gestion des devis est réservée aux administrateurs.';
+    if (e.status === 404) return 'Devis introuvable.';
+    if (e.status === 0) return 'Service injoignable. Réessayez dans un instant.';
+    return `Erreur ${e.status}`;
+  }
+  return e instanceof Error ? e.message : 'Erreur inattendue';
+}
+
+export function nomClient(c: Client | undefined, clientId: number): string {
+  if (!c) return `Client n° ${clientId}`;
+  return [c.firstName, c.lastName].filter(Boolean).join(' ') || `Client n° ${clientId}`;
+}

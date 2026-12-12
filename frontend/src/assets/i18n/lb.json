@@ -4,7 +4,8 @@
     "boutiques": "Marketplace",
     "admin": "Admin",
     "adminCommandes": "Brout-Bestellungen",
-    "adminBoutiques": "Buttéker"
+    "adminBoutiques": "Buttéker",
+    "adminDevis": "Offerten"
   },
   "lang": {
     "fr": "Français",

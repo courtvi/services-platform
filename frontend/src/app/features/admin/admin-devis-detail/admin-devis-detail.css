@@ -1,0 +1,53 @@
+/* Détail d'un devis et dialogue d'envoi (styles communs : ../admin-devis.css). */
+/* Détail */
+.fil { font-size: 13px; color: var(--discret); }
+.titre-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.colonnes { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.principal { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.lateral { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.carte-entete { padding: 18px 20px 14px; display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--bordure); }
+.ajout { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.ajout .produit { flex: 1 1 280px; }
+.ajout .quantite { width: 110px; }
+.btn-icone { width: 40px; height: 40px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--discret); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.btn-icone:hover { background: #FBE7E4; color: #A12A1C; }
+.totaux { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; padding: 18px 20px; border-top: 1px solid var(--bordure); background: #FDFBFA; border-radius: 0 0 14px 14px; }
+.totaux dl { margin: 0; display: grid; grid-template-columns: auto auto; column-gap: 32px; row-gap: 6px; }
+.totaux dt { color: var(--discret); }
+.totaux dd { margin: 0; text-align: right; }
+.totaux .ttc { font-weight: 700; font-size: 16px; padding-top: 6px; color: var(--encre); }
+.bloc { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.bloc-titre { font-size: 13px; font-weight: 600; color: var(--discret); text-transform: uppercase; letter-spacing: 0.04em; }
+.client-nom { font-size: 17px; font-weight: 600; }
+.coordonnees { font-size: 14px; color: #4A3D41; line-height: 1.6; }
+.versions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.versions button { font: inherit; text-align: left; width: 100%; background: none; border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; cursor: pointer; color: var(--encre); display: flex; flex-direction: column; gap: 4px; }
+.versions button:hover { background: var(--fond); }
+.versions button.selection { background: var(--accent-clair); border-color: #E7CDD5; }
+.versions .v-titre { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.versions .v-note { font-size: 13px; color: var(--discret); }
+.encadre { background: var(--accent-clair); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.encadre h2 { font-size: 14px; color: var(--accent-fonce); }
+.encadre ul { margin: 0; padding-left: 18px; font-size: 13px; color: #4A3D41; line-height: 1.6; }
+
+/* Dialogue d'envoi */
+.voile { position: fixed; inset: 0; background: rgba(42, 26, 31, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+.dialogue { width: 100%; max-width: 560px; max-height: calc(100vh - 32px); overflow-y: auto; background: #fff; border-radius: 18px; box-shadow: 0 24px 60px rgba(20, 8, 12, 0.35); }
+.dialogue-entete { padding: 24px 28px 18px; border-bottom: 1px solid var(--bordure); }
+.dialogue-entete h2 { font-size: 22px; font-weight: 700; }
+.dialogue-corps { padding: 22px 28px; display: flex; flex-direction: column; gap: 20px; }
+.dialogue-pied { padding: 16px 28px 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.recap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; background: var(--fond); border-radius: 12px; padding: 14px 16px; }
+.recap .lib { font-size: 12px; color: var(--discret); }
+.recap .val { font-size: 16px; font-weight: 600; margin-top: 2px; }
+fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 10px; }
+.durees { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.duree { font: inherit; min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer; border: 1px solid var(--bordure-champ); background: #fff; color: var(--encre); }
+.duree.actif { border-color: var(--accent); background: var(--accent-clair); color: var(--accent-fonce); font-weight: 600; }
+.durees input { width: 96px; }
+
+@media (max-width: 640px) {
+  .recap { grid-template-columns: 1fr; }
+}

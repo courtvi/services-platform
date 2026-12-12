@@ -1,0 +1,133 @@
+<div class="page">
+  <div class="entete">
+    <div>
+      <h1>Devis</h1>
+      <p class="sous-titre">Créez, versionnez et suivez vos propositions commerciales.</p>
+    </div>
+    <button type="button" class="btn btn-primaire" (click)="ouvrirCreation()">+ Nouveau devis</button>
+  </div>
+
+  @if (creationOuverte()) {
+  <section class="carte creation" aria-labelledby="creation-titre">
+    <h2 id="creation-titre">Nouveau devis</h2>
+    @if (clientsTries().length === 0) {
+    <p class="aide">Aucun client disponible : créez d'abord le client dans client-service.</p>
+    } @else {
+    <form (ngSubmit)="creer()" class="creation-form">
+      <label>
+        Client
+        <select name="client" [ngModel]="clientChoisi()" (ngModelChange)="clientChoisi.set($event)" required>
+          <option [ngValue]="null" disabled>Choisir un client…</option>
+          @for (c of clientsTries(); track c.id) {
+          <option [ngValue]="c.id">{{ c.firstName }} {{ c.lastName }}@if (c.mail) { · {{ c.mail }} }</option>
+          }
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primaire" [disabled]="clientChoisi() === null || creationEnCours()">
+        {{ creationEnCours() ? 'Création…' : 'Créer le brouillon' }}
+      </button>
+      <button type="button" class="btn" (click)="creationOuverte.set(false)">Annuler</button>
+    </form>
+    }
+  </section>
+  }
+
+  @if (error()) {
+  <div class="alerte" role="alert">{{ error() }} <button type="button" class="lien" (click)="charger()">Réessayer</button></div>
+  }
+
+  @if (loading()) {
+  <div class="vide">Chargement des devis…</div>
+  } @else {
+  <section class="indicateurs" aria-label="Indicateurs">
+    <div class="carte kpi">
+      <div class="kpi-libelle">Brouillons</div>
+      <div class="kpi-valeur">{{ indicateurs().brouillons }}</div>
+      <div class="kpi-note">à finaliser avant envoi</div>
+    </div>
+    <div class="carte kpi">
+      <div class="kpi-libelle">En attente de réponse</div>
+      <div class="kpi-valeur">{{ indicateurs().enAttente }}</div>
+      @if (indicateurs().expirentBientot > 0) {
+      <div class="kpi-note alerte-texte">{{ indicateurs().expirentBientot }} expire(nt) sous 3 jours</div>
+      } @else {
+      <div class="kpi-note">devis envoyés et valides</div>
+      }
+    </div>
+    <div class="carte kpi">
+      <div class="kpi-libelle">Montant en attente (TTC)</div>
+      <div class="kpi-valeur">{{ indicateurs().montantEnAttente | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</div>
+      <div class="kpi-note">devis envoyés et valides</div>
+    </div>
+    <div class="carte kpi">
+      <div class="kpi-libelle">Acceptés</div>
+      <div class="kpi-valeur">{{ indicateurs().acceptes }}</div>
+      <div class="kpi-note succes-texte">{{ indicateurs().montantAccepte | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }} TTC</div>
+    </div>
+  </section>
+
+  <section class="carte" aria-label="Liste des devis">
+    <div class="barre">
+      <div class="filtres" role="group" aria-label="Filtrer par statut">
+        @for (f of filtres; track f.id) {
+        <button type="button" class="filtre" [class.actif]="filtre() === f.id" [attr.aria-pressed]="filtre() === f.id"
+                (click)="filtre.set(f.id)">
+          {{ f.label }} <span class="compteur">{{ compter(f.id) }}</span>
+        </button>
+        }
+      </div>
+      <label class="recherche">
+        <span class="sr-only">Rechercher</span>
+        <input type="search" placeholder="Référence ou client" [ngModel]="recherche()" (ngModelChange)="recherche.set($event)">
+      </label>
+    </div>
+
+    @if (lignesAffichees().length === 0) {
+    <div class="vide">{{ lignes().length === 0 ? 'Aucun devis pour le moment : créez le premier.' : 'Aucun devis ne correspond.' }}</div>
+    } @else {
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Référence</th>
+            <th scope="col">Client</th>
+            <th scope="col">Version</th>
+            <th scope="col">Statut</th>
+            <th scope="col">Émis le</th>
+            <th scope="col">Valide jusqu'au</th>
+            <th scope="col" class="num">Total TTC</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of lignesAffichees(); track l.devis.id) {
+          <tr>
+            <th scope="row">{{ l.devis.reference }}</th>
+            <td>{{ l.client }}</td>
+            <td class="discret">v{{ l.version.numeroVersion }}</td>
+            <td><span class="pastille" [attr.data-statut]="l.statut">{{ libelles[l.statut] }}</span></td>
+            <td [class.discret]="!l.version.dateEmission">{{ l.version.dateEmission ? (l.version.dateEmission | date: 'dd/MM/yyyy') : '—' }}</td>
+            <td [class.discret]="!l.version.dateValidite">
+              {{ l.version.dateValidite ? (l.version.dateValidite | date: 'dd/MM/yyyy') : '—' }}
+              @if (l.joursRestants !== null && l.joursRestants >= 0 && l.joursRestants <= 3) {
+              <div class="alerte-texte petit">{{ l.joursRestants === 0 ? 'expire aujourd\'hui' : 'expire dans ' + l.joursRestants + ' j' }}</div>
+              }
+            </td>
+            <td class="num" [class.discret]="l.provisoire">
+              <strong [class.normal]="l.provisoire">{{ l.totalTTC | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong>
+              @if (l.provisoire) { <span class="petit">(prov.)</span> }
+            </td>
+            <td class="num"><a [routerLink]="['/admin/devis', l.devis.id]">Ouvrir</a></td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="pied">
+      <span>{{ lignes().length }} devis · la version affichée est la plus récente</span>
+      <span>Les montants « prov. » sont recalculés à chaque ligne ; ils sont figés à l'envoi.</span>
+    </div>
+    }
+  </section>
+  }
+</div>

@@ -48,6 +48,23 @@ export const routes: Routes = [
             .then(m => m.AdminCommandeList)
       },
       {
+        path: 'devis',
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./features/admin/admin-devis-list/admin-devis-list')
+                .then(m => m.AdminDevisList)
+          },
+          {
+            path: ':id',
+            loadComponent: () =>
+              import('./features/admin/admin-devis-detail/admin-devis-detail')
+                .then(m => m.AdminDevisDetail)
+          }
+        ]
+      },
+      {
         path: 'boutiques',
         children: [
           {

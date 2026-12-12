@@ -1,0 +1,245 @@
+<div class="page">
+  <nav class="fil" aria-label="Fil d'Ariane"><a routerLink="/admin/devis">Devis</a> › {{ devis()?.reference ?? '…' }}</nav>
+
+  @if (error()) {
+  <div class="alerte" role="alert">{{ error() }}</div>
+  }
+
+  @if (loading()) {
+  <div class="vide">Chargement du devis…</div>
+  } @else if (devis(); as d) {
+  @let v = version()!;
+  @let t = totauxVersion()!;
+
+  <div class="entete">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div class="titre-ligne">
+        <h1>{{ d.reference }}</h1>
+        <span class="pastille" [attr.data-statut]="statut()">{{ libelles[statut()!] }} · version {{ v.numeroVersion }}</span>
+      </div>
+      <p class="sous-titre">
+        {{ nomClient() }} · créé le {{ d.dateCreation | date: 'dd/MM/yyyy' }}
+        @if (v.dateEmission) { · envoyé le {{ v.dateEmission | date: 'dd/MM/yyyy' }} }
+      </p>
+    </div>
+    <div class="actions">
+      @if (modifiable()) {
+      <button type="button" class="btn btn-primaire" (click)="ouvrirEnvoi()" [disabled]="actionEnCours() || v.lignes.length === 0"
+              [title]="v.lignes.length === 0 ? 'Ajoutez au moins une ligne avant l\'envoi' : ''">Envoyer au client</button>
+      }
+      @if (estCourante() && peutNouvelleVersion()) {
+      <button type="button" class="btn" (click)="nouvelleVersion()" [disabled]="actionEnCours()">Nouvelle version</button>
+      }
+      @if (estCourante() && peutRepondre()) {
+      <button type="button" class="btn btn-danger" (click)="refuser()" [disabled]="actionEnCours()">Refusé par le client</button>
+      <button type="button" class="btn btn-succes" (click)="accepter()" [disabled]="actionEnCours()">Accepté par le client</button>
+      }
+    </div>
+  </div>
+
+  @if (!estCourante()) {
+  <div class="avertissement" role="status">
+    Vous consultez la version {{ v.numeroVersion }} ({{ libelles[statut()!] | lowercase }}), en lecture seule.
+    <button type="button" class="lien" (click)="versionChoisie.set(null)">Revenir à la version {{ courante()?.numeroVersion }}</button>
+  </div>
+  } @else if (statutCourant() === 'ENVOYEE' && jours() !== null) {
+  <div class="avertissement" role="status">
+    <strong>Valable jusqu'au {{ v.dateValidite | date: 'dd/MM/yyyy' }}{{ jours() === 0 ? ', dernier jour.' : ', soit encore ' + jours() + ' jour(s).' }}</strong>
+    Version verrouillée depuis l'envoi : pour changer une ligne, créez une nouvelle version (celle-ci passera en « Remplacée »).
+  </div>
+  } @else if (statutCourant() === 'EXPIREE') {
+  <div class="avertissement" role="status">
+    Ce devis a expiré le {{ v.dateValidite | date: 'dd/MM/yyyy' }} : il ne peut plus être accepté ni refusé. Créez une nouvelle version pour le relancer.
+  </div>
+  }
+
+  <div class="colonnes">
+    <div class="principal">
+      <section class="carte" aria-labelledby="lignes-titre">
+        <div class="carte-entete">
+          <h2 id="lignes-titre">Lignes du devis</h2>
+          @if (modifiable()) {
+          <form class="ajout" (ngSubmit)="ajouterLigne()">
+            <label class="produit">
+              Produit du catalogue
+              <select name="produit" [ngModel]="produitChoisi()" (ngModelChange)="produitChoisi.set($event)" required>
+                <option [ngValue]="null" disabled>{{ produits().length ? 'Choisir un produit…' : 'Catalogue indisponible' }}</option>
+                @for (p of produitsTries(); track p.id) {
+                <option [ngValue]="p.id">{{ p.description || p.name }} — {{ p.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }} HT</option>
+                }
+              </select>
+            </label>
+            <label class="quantite">
+              Quantité
+              <input type="number" name="quantite" min="1" step="1" [ngModel]="quantite()" (ngModelChange)="quantite.set($event)" required>
+            </label>
+            <button type="submit" class="btn btn-secondaire" [disabled]="actionEnCours() || produitChoisi() === null || !(quantite() > 0)">Ajouter la ligne</button>
+          </form>
+          } @else {
+          <p class="aide">
+            @if (v.statut === 'BROUILLON') { Brouillon en cours de rédaction. } @else { Lecture seule : totaux figés à l'envoi. }
+          </p>
+          }
+        </div>
+
+        @if (v.lignes.length === 0) {
+        <div class="vide">Aucune ligne. Ajoutez un produit du catalogue pour commencer.</div>
+        } @else {
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Produit</th>
+                <th scope="col" class="num">Qté</th>
+                <th scope="col" class="num">PU HT</th>
+                <th scope="col" class="num">TVA</th>
+                <th scope="col" class="num">Total HT</th>
+                @if (modifiable()) { <th scope="col"><span class="sr-only">Supprimer</span></th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (l of v.lignes; track l.id) {
+              <tr>
+                <th scope="row" style="font-weight: 500">{{ libelleLigne(l.produitId, l.name) }}</th>
+                <td class="num">{{ l.quantite }}</td>
+                <td class="num">{{ l.prixUnitaireHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
+                <td class="num discret">{{ l.tauxTVA | number: '1.0-2' : 'fr' }} %</td>
+                <td class="num"><strong>{{ l.totalLigneHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
+                @if (modifiable()) {
+                <td class="num">
+                  <button type="button" class="btn-icone" (click)="supprimerLigne(l.id)" [disabled]="actionEnCours()"
+                          [attr.aria-label]="'Supprimer la ligne ' + libelleLigne(l.produitId, l.name)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                  </button>
+                </td>
+                }
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        }
+
+        <div class="totaux">
+          <p class="aide" style="max-width: 360px">
+            @if (t.provisoire) {
+            Le nom, le prix et la TVA sont copiés au moment de l'ajout : si le catalogue change, ce devis ne bouge pas. Les totaux seront figés à l'envoi.
+            } @else {
+            Totaux enregistrés à l'envoi : ils ne changent plus, même si le catalogue évolue.
+            }
+          </p>
+          <dl>
+            <dt>Total HT</dt><dd>{{ t.ht | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</dd>
+            <dt>TVA</dt><dd>{{ t.tva | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</dd>
+            <dt class="ttc">Total TTC{{ t.provisoire ? ' (prov.)' : '' }}</dt><dd class="ttc">{{ t.ttc | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</dd>
+          </dl>
+        </div>
+      </section>
+
+      @if (v.commentaire) {
+      <section class="carte bloc" aria-labelledby="comm-titre">
+        <h2 id="comm-titre">{{ v.statut === 'BROUILLON' ? 'Commentaire (repris de la version précédente)' : 'Commentaire envoyé' }}</h2>
+        <p style="margin: 0; line-height: 1.6; white-space: pre-line">{{ v.commentaire }}</p>
+      </section>
+      }
+    </div>
+
+    <aside class="lateral">
+      <section class="carte bloc" aria-labelledby="client-titre">
+        <h2 id="client-titre" class="bloc-titre">Client</h2>
+        <div class="client-nom">{{ nomClient() }}</div>
+        @if (client(); as c) {
+        <div class="coordonnees">
+          @if (c.mail) { <div>{{ c.mail }}</div> }
+          @if (c.telephone) { <div>{{ c.telephone }}</div> }
+          @if (c.adresse) { <div>{{ c.adresse }}</div> }
+        </div>
+        } @else {
+        <p class="aide">Coordonnées indisponibles (client-service injoignable ou client supprimé).</p>
+        }
+      </section>
+
+      <section class="carte bloc" aria-labelledby="versions-titre">
+        <h2 id="versions-titre" class="bloc-titre">Versions</h2>
+        <ul class="versions">
+          @for (ver of versionsTriees(); track ver.id) {
+          <li>
+            <button type="button" [class.selection]="ver.numeroVersion === v.numeroVersion" (click)="choisirVersion(ver)"
+                    [attr.aria-current]="ver.numeroVersion === v.numeroVersion ? 'true' : null">
+              <span class="v-titre">Version {{ ver.numeroVersion }}
+                <span class="pastille" [attr.data-statut]="ver.statut">{{ libelles[ver.statut] }}</span></span>
+              <span class="v-note">
+                @if (ver.dateEmission) {
+                Envoyée le {{ ver.dateEmission | date: 'dd/MM/yyyy' }} · {{ ver.totalTTC | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }} TTC
+                } @else { En cours de rédaction }
+              </span>
+            </button>
+          </li>
+          }
+        </ul>
+      </section>
+
+      <section class="encadre" aria-labelledby="etapes-titre">
+        <h2 id="etapes-titre">Actions selon le statut</h2>
+        <ul>
+          <li><strong>Brouillon</strong> : ajouter ou retirer des lignes, puis envoyer.</li>
+          <li><strong>Envoyée</strong> : verrouillée ; accepter, refuser ou créer une nouvelle version.</li>
+          <li><strong>Acceptée</strong> : définitive.</li>
+          <li><strong>Refusée ou expirée</strong> : relancer avec une nouvelle version.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  @if (envoiOuvert()) {
+  <div class="voile" (click)="envoiOuvert.set(false)">
+    <div class="dialogue" role="dialog" aria-modal="true" aria-labelledby="envoi-titre" (click)="$event.stopPropagation()">
+      <form (ngSubmit)="envoyer()">
+        <div class="dialogue-entete">
+          <h2 id="envoi-titre">Envoyer la version {{ v.numeroVersion }} au client</h2>
+          <p class="sous-titre" style="font-size: 14px">{{ d.reference }} · {{ nomClient() }}</p>
+        </div>
+        <div class="dialogue-corps">
+          <div class="recap">
+            <div><div class="lib">Lignes</div><div class="val">{{ v.lignes.length }}</div></div>
+            <div><div class="lib">Total HT</div><div class="val">{{ t.ht | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</div></div>
+            <div><div class="lib">Total TTC</div><div class="val" style="color: #7A1F3D; font-weight: 700">{{ t.ttc | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</div></div>
+          </div>
+
+          <fieldset>
+            <legend>Durée de validité</legend>
+            <div class="durees">
+              @for (j of dureesProposees; track j) {
+              <button type="button" class="duree" [class.actif]="joursValidite() === j" [attr.aria-pressed]="joursValidite() === j"
+                      (click)="joursValidite.set(j)">{{ j }} jours</button>
+              }
+              <label style="flex-direction: row; align-items: center; gap: 8px">
+                <span class="sr-only">Autre durée, en jours</span>
+                <input type="number" name="jours" min="1" step="1" [ngModel]="joursValidite()" (ngModelChange)="joursValidite.set($event)" required>
+                <span aria-hidden="true">jours</span>
+              </label>
+            </div>
+            <p style="margin: 0; color: #4A3D41">Émis aujourd'hui · <strong>valable jusqu'au {{ dateFinValidite() | date: 'dd/MM/yyyy' }}</strong></p>
+          </fieldset>
+
+          <label>
+            Commentaire pour le client
+            <textarea name="commentaire" rows="3" [ngModel]="commentaire()" (ngModelChange)="commentaire.set($event)"></textarea>
+          </label>
+
+          <div class="avertissement">
+            Après l'envoi, la version {{ v.numeroVersion }} est verrouillée et ses totaux sont figés. Pour la modifier, créez une nouvelle version.
+          </div>
+        </div>
+        <div class="dialogue-pied">
+          <button type="button" class="btn" (click)="envoiOuvert.set(false)">Annuler</button>
+          <button type="submit" class="btn btn-primaire" [disabled]="actionEnCours() || !(joursValidite() > 0)">
+            {{ actionEnCours() ? 'Envoi…' : 'Envoyer le devis' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  }
+  }
+</div>

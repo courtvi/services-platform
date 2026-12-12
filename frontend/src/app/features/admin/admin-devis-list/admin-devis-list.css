@@ -1,0 +1,24 @@
+/* Liste des devis : indicateurs, filtres, création (styles communs : ../admin-devis.css). */
+/* Indicateurs */
+.indicateurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.kpi { padding: 18px 20px; }
+.kpi-libelle { font-size: 13px; color: var(--discret); font-weight: 500; }
+.kpi-valeur { font-size: 28px; font-weight: 700; margin-top: 6px; }
+.kpi-note { font-size: 13px; color: var(--discret); margin-top: 4px; }
+
+/* Barre de filtres */
+.barre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--bordure); }
+.filtres { display: flex; flex-wrap: wrap; gap: 6px; }
+.filtre { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; border: 1px solid var(--bordure-champ); background: #fff; color: var(--encre); font-weight: 500; }
+.filtre.actif { background: var(--encre); border-color: var(--encre); color: #fff; font-weight: 600; }
+.compteur { opacity: 0.75; font-weight: 500; }
+.recherche input { width: 240px; }
+
+/* Création */
+.creation { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.creation-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.creation-form label { flex: 1 1 320px; }
+
+@media (max-width: 640px) {
+  .recherche input { width: 100%; }
+}
