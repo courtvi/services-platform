@@ -35,11 +35,38 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      # Nouvelle installation : le stockage de k3s (local-path) crée le volume au nom de root, ce qui
+      # empêcherait Postgres (non-root) d'initialiser sa base. Ce conteneur en donne la propriété à
+      # l'utilisateur postgres (UID 999) ; sur un volume déjà correct, il ne change rien.
+      # Seul conteneur démarré en root : uniquement les droits CHOWN et FOWNER, puis il s'arrête.
+      initContainers:
+        - name: data-permissions
+          image: busybox:1.37.0
+          command: ["sh", "-c", "[ \"$(stat -c %u /data)\" = 999 ] || chown 999:999 /data; chmod 700 /data"]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "FOWNER"]
+          volumeMounts:
+            - name: postgres-keycloak-data
+              mountPath: /data
       containers:
         - name: postgres-keycloak
           image: postgres:16
+          # Utilisateur postgres de l'image (UID 999), propriétaire des données ; rien d'autre n'est
+          # inscriptible que le volume de données, le socket (/var/run/postgresql) et /tmp
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 5432
           envFrom:
@@ -48,6 +75,10 @@ spec:
           volumeMounts:
             - name: postgres-keycloak-data
               mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", "keycloak"]
@@ -100,6 +131,12 @@ spec:
         - name: postgres-keycloak-data
           persistentVolumeClaim:
             claimName: postgres-keycloak-pvc
+        - name: run
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
 
 ---
 apiVersion: v1
