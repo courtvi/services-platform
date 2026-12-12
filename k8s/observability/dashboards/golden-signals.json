@@ -39,6 +39,7 @@
         "definition": "label_values(http_server_request_duration_seconds_count, job)",
         "refresh": 2,
         "sort": 1,
+        "regex": "/^(api-gateway|client-service|commande-service|devis-service|eureka-server|product-service)$/",
         "multi": true,
         "includeAll": true,
         "current": {

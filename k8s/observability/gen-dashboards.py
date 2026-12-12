@@ -33,6 +33,11 @@ def var_datasource():
             "current": {}, "hide": 0}
 
 
+# Services du projet (OTEL_SERVICE_NAME des manifestes k8s) : le Grafana est partagé avec d'autres projets
+# (gk-production), la liste « Service » et « All » se limitent à ceux-ci. À compléter si un service est ajouté.
+JOB_REGEX = "/^(api-gateway|client-service|commande-service|devis-service|eureka-server|product-service)$/"
+
+
 def var_job(multi, default):
     current = {"text": default, "value": default}
     if multi:
@@ -40,6 +45,7 @@ def var_job(multi, default):
     return {"name": "job", "label": "Service", "type": "query", "datasource": DS,
             "query": {"query": f"label_values({REQ}, job)", "refId": "job"},
             "definition": f"label_values({REQ}, job)", "refresh": 2, "sort": 1,
+            "regex": JOB_REGEX,
             "multi": multi, "includeAll": multi, "current": current, "hide": 0}
 
 
