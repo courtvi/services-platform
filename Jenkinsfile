@@ -161,8 +161,10 @@ pipeline {
         }
 
         stage('Analyses de sécurité') {
+            // Un seul agent pour les quatre analyses (enchaînées) : rapports dans le même workspace.
+            // Déclaratif : une étape « parallel » ne peut pas porter d'agent, d'où « stages ».
             agent { label 'wsl' }
-            parallel {
+            stages {
                 stage('Secrets (Gitleaks)') {
                     steps {
                         securityGate('Gitleaks : secret détecté dans le code') {
