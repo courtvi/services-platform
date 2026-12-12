@@ -176,11 +176,20 @@ wait_platform() {
   wait_for api-gateway       "$NS" 240s
   wait_for frontend          "$NS" 120s
   # L'observabilité ne bloque pas le déploiement : les services fonctionnent sans elle
-  if kubectl rollout status deployment/otel-lgtm -n "$NS" --timeout=300s >/dev/null 2>&1; then
-    ok "otel-lgtm"
+  if kubectl rollout status deployment/otel-collector -n "$NS" --timeout=120s >/dev/null 2>&1; then
+    ok "otel-collector"
   else
-    echo -e "\033[1;33m! otel-lgtm pas encore prêt (traces/métriques indisponibles) : kubectl logs -n $NS deploy/otel-lgtm\033[0m"
+    echo -e "\033[1;33m! otel-collector pas encore prêt (télémétrie indisponible) : kubectl logs -n $NS deploy/otel-collector\033[0m"
   fi
+  push_dashboards
+}
+
+# Tableaux de bord du projet → Grafana de la stack d'observabilité commune (dossier « services-platform »).
+# Non bloquant : si la stack n'est pas démarrée, un avertissement suffit (GRAFANA_URL pour une autre adresse).
+push_dashboards() {
+  local files=() f
+  for f in "$ROOT"/k8s/observability/dashboards/*.json; do files+=("$(native_path "$f")"); done
+  "$(python_cmd)" "$(native_path "$ROOT/script/push-dashboards.py")" services-platform "${files[@]}" || true
 }
 
 # --- Keycloak -------------------------------------------------------------------
@@ -223,7 +232,7 @@ print_status() {
   echo "  Keycloak  : http://$TARGET_HOST:30090  (console admin : admin, mot de passe :"
   echo "              kubectl get secret keycloak-admin-secret -n $NS -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d)"
   echo "  Gateway   : http://$TARGET_HOST:31803"
-  echo "  Grafana   : kubectl port-forward -n $NS service/otel-lgtm 3000:3000  →  http://localhost:3000"
+  echo "  Grafana   : http://localhost:3000  (stack d'observabilité commune, dossier « services-platform »)"
   if [ -n "${JENKINS_URL:-}" ]; then
     # pas de mot de passe dans la console Jenkins
     echo "  Connexion : $APP_USER (mot de passe dans $MTLS_OUT_DIR/.app-credentials)"

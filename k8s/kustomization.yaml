@@ -26,8 +26,8 @@ resources:
   - api-gateway/service.yml
   - front-end/deployment.yml
   - front-end/service.yml
-  - observability/grafana-dashboards.yml       # Golden signals, SLI / SLO
-  - observability/otel-lgtm.yml             # traces / métriques / logs (Grafana en local)
+  # collecteur OpenTelemetry → stack d'observabilité commune (Grafana unique, http://localhost:3000)
+  - observability/otel-collector.yml
 
 # Images locales des manifestes → images du registry
 images:

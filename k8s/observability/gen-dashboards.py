@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Génère k8s/observability/grafana-dashboards.yml : les tableaux de bord Grafana provisionnés
-# dans otel-lgtm (dossier « services-platform »).
+# Génère k8s/observability/dashboards/*.json : les tableaux de bord Grafana du projet, poussés à
+# chaque déploiement dans le Grafana de la stack d'observabilité commune (dossier « services-platform »,
+# script/push-dashboards.py).
 #   - Golden signals : trafic, erreurs, latence, saturation par service
 #   - SLI / SLO      : disponibilité et latence, budget d'erreur, burn rate
 #
 # Usage : python3 k8s/observability/gen-dashboards.py   (puis redéployer)
-# Les tableaux provisionnés ne sont pas modifiables durablement depuis Grafana : on change ce script.
+# Chaque déploiement remplace les tableaux : les modifications faites dans Grafana ne sont pas
+# conservées, on change ce script.
 # =============================================================================
 import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "grafana-dashboards.yml")
+OUT_DIR = os.path.join(HERE, "dashboards")
 
 DS = {"type": "prometheus", "uid": "${datasource}"}
 
@@ -271,49 +273,14 @@ def sli_slo():
 
 
 # -----------------------------------------------------------------------------
-def indent(text, n):
-    pad = " " * n
-    return "\n".join(pad + line if line else line for line in text.splitlines())
-
-
 def main():
     dashboards = {"golden-signals.json": golden(), "sli-slo.json": sli_slo()}
-    provider = """apiVersion: 1
-providers:
-  - name: services-platform
-    folder: services-platform
-    type: file
-    disableDeletion: true
-    allowUiUpdates: false
-    updateIntervalSeconds: 30
-    options:
-      path: /otel-lgtm/grafana/conf/provisioning/dashboards/custom
-      foldersFromFilesStructure: false
-"""
-    parts = ["""# =============================================================================
-# FICHIER GÉNÉRÉ par k8s/observability/gen-dashboards.py : ne pas modifier à la main.
-# Tableaux de bord Grafana provisionnés dans otel-lgtm (dossier « services-platform »).
-# Grafana relit les tableaux toutes les 30 s : pas besoin de redémarrer le pod.
-# =============================================================================
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: grafana-dashboards-provider
-  namespace: lorrconnect
-data:
-  custom.yaml: |
-""" + indent(provider, 4), """---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: grafana-dashboards
-  namespace: lorrconnect
-data:"""]
+    os.makedirs(OUT_DIR, exist_ok=True)
     for name, d in dashboards.items():
-        parts[-1] += f"\n  {name}: |\n" + indent(json.dumps(d, indent=2, ensure_ascii=False), 4)
-    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(parts) + "\n")
-    print(f"écrit : {OUT}")
+        out = os.path.join(OUT_DIR, name)
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+        print(f"écrit : {out}")
 
 
 if __name__ == "__main__":

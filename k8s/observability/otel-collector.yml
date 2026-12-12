@@ -1,0 +1,176 @@
+# =============================================================================
+# Observabilité : collecteur OpenTelemetry de services-platform (traces, métriques, logs).
+# Il ne stocke rien : il transmet tout à la stack d'observabilité commune du PC (Prometheus, Loki,
+# Tempo et un seul Grafana, http://localhost:3000), qui reçoit aussi la télémétrie de gk-production.
+#
+#   - Les services lui envoient leur télémétrie en OTLP :
+#       http://otel-collector.lorrconnect.svc.cluster.local:4318   (HTTP ; 4317 en gRPC)
+#   - Il lit aussi les métriques locales du cluster : exporteurs Postgres et Keycloak.
+#   - Il transmet à la stack commune : BACKEND_OTLP_ENDPOINT, par défaut http://172.17.0.1:4318
+#     (l'hôte vu depuis les pods, où la stack publie sa réception OTLP).
+#   - Si la stack est arrêtée : les services ne sont pas affectés ; le collecteur réessaie puis
+#     abandonne la télémétrie de la période.
+# Après une modification de la configuration : incrémenter l'annotation collector-config.
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: lorrconnect
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+      prometheus:
+        config:
+          scrape_configs:
+            # métriques internes du collecteur (nom distinct de celui de la stack commune)
+            - job_name: "otel-collector-k3s"
+              scrape_interval: 30s
+              static_configs:
+                - targets: ["127.0.0.1:8888"]
+            - job_name: "postgres"
+              scrape_interval: 30s
+              static_configs:
+                - targets: ["postgres-commande.lorrconnect.svc.cluster.local:9187"]
+                  labels:
+                    database: commande
+                - targets: ["postgres-keycloak.lorrconnect.svc.cluster.local:9187"]
+                  labels:
+                    database: keycloak
+            - job_name: "keycloak"
+              scrape_interval: 30s
+              metrics_path: /metrics
+              static_configs:
+                - targets: ["keycloak-management.lorrconnect.svc.cluster.local:9000"]
+
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+        path: "/ready"
+
+    processors:
+      # protège le pod : refuse la télémétrie au-delà de 80 % de sa limite mémoire
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 80
+        spike_limit_percentage: 20
+      batch:
+
+    exporters:
+      otlp_http/backend:
+        endpoint: ${env:BACKEND_OTLP_ENDPOINT}
+        tls:
+          insecure: true
+
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlp_http/backend]
+        metrics:
+          receivers: [otlp, prometheus]
+          processors: [memory_limiter, batch]
+          exporters: [otlp_http/backend]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlp_http/backend]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: lorrconnect
+  labels:
+    app: otel-collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+      annotations:
+        # à incrémenter quand la ConfigMap change : redémarre le pod au déploiement suivant
+        services-platform/collector-config: "1"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001          # utilisateur de l'image du collecteur
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: otel-collector
+          # distribution « contrib » : nécessaire pour le récepteur prometheus (Postgres, Keycloak).
+          # Même version que le collecteur intégré à grafana/otel-lgtm 0.43.0.
+          image: otel/opentelemetry-collector-contrib:0.166.0
+          args: ["--config=/conf/config.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+            - name: health
+              containerPort: 13133
+          env:
+            - name: BACKEND_OTLP_ENDPOINT
+              value: http://172.17.0.1:4318
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: lorrconnect
+spec:
+  type: ClusterIP
+  selector:
+    app: otel-collector
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: otlp-grpc
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http

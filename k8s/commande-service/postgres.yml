@@ -65,7 +65,7 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "250m"
-        # Exporteur de métriques Postgres (lu par otel-lgtm) : compte « monitoring » en lecture seule
+        # Exporteur de métriques Postgres (lu par le collecteur otel-collector) : compte « monitoring » en lecture seule
         # (rôle pg_monitor), créé par le script de déploiement
         - name: postgres-exporter
           image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1

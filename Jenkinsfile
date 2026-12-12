@@ -242,7 +242,7 @@ pipeline {
                         exit $status
                     '''
                 }
-                // Images tierces (Keycloak, Postgres, otel-lgtm…) : CRITICAL seulement, avertissement
+                // Images tierces (Keycloak, Postgres, collecteur OpenTelemetry…) : CRITICAL seulement, avertissement
                 catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', message: 'Trivy : vulnérabilité CRITICAL dans une image tierce') {
                     sh '''
                         status=0

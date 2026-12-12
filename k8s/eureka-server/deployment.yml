@@ -35,13 +35,13 @@ spec:
           ports:
             - containerPort: 8761
           env:
-            # OpenTelemetry : l'agent est dans l'image, activé ici ; export vers otel-lgtm (k8s/observability)
+            # OpenTelemetry : l'agent est dans l'image, activé ici ; export vers le collecteur (k8s/observability/otel-collector.yml)
             - name: JAVA_TOOL_OPTIONS
               value: "-javaagent:/otel/grafana-opentelemetry-java.jar"
             - name: OTEL_SERVICE_NAME
               value: eureka-server
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              value: http://otel-lgtm.lorrconnect.svc.cluster.local:4318
+              value: http://otel-collector.lorrconnect.svc.cluster.local:4318
             # Nom du pod comme identifiant d'instance : lisible dans les filtres Grafana (au lieu d'un UUID)
             - name: POD_NAME
               valueFrom:
