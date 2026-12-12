@@ -36,8 +36,17 @@ kubectl create --dry-run=client -o json -f "$TMP/all.yaml" > "$TMP/all.json"
 "$(python_cmd)" - "$TMP/all.json" "$REGISTRY/$IMAGE:" "$TMP/service.json" "$TMP/deployments.txt" <<'PYEOF'
 import json, sys
 src, prefix, out, deps = sys.argv[1:5]
-doc = json.load(open(src, encoding="utf-8"))
-items = doc.get("items", [doc]) if doc.get("kind") == "List" else [doc]
+# kubectl --dry-run -o json écrit les objets les uns à la suite des autres (pas une liste) : on les lit
+# un par un ; une éventuelle « List » est dépliée.
+texte = open(src, encoding="utf-8").read()
+dec, pos, items = json.JSONDecoder(), 0, []
+while True:
+    while pos < len(texte) and texte[pos].isspace():
+        pos += 1
+    if pos >= len(texte):
+        break
+    obj, pos = dec.raw_decode(texte, pos)
+    items.extend(obj.get("items", []) if obj.get("kind") == "List" else [obj])
 
 def app_label(o):
     return ((o.get("metadata") or {}).get("labels") or {}).get("app")
