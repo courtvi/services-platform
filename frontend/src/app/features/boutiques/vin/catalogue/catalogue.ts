@@ -30,8 +30,7 @@ export class Catalogue {
   readonly filtres = [
     { key: 'tous', labelCle: 'boutiquevin.filtreTous' },
     { key: 'blanc', labelCle: 'boutiquevin.filtreVinBlanc' },
-    { key: 'rouge', labelCle: 'boutiquevin.filtreVinRouge' },
-    { key: 'cremant', labelCle: 'boutiquevin.filtreVinCremant' }
+    { key: 'rouge', labelCle: 'boutiquevin.filtreVinRouge' }
   ];
 
   produits = signal<Produit[]>([]);

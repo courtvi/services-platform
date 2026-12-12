@@ -23,15 +23,6 @@ export const PRODUITS_VIN: Produit[] = [
     tagCle: 'populaire',
     image: '/assets/images/ettiquette-2026.png',
     annee: '2026'
-  },
-  {
-    id: 103,
-    boutiqueId: 'vin',
-    cle: 'cremant',
-    origine: 'Saulnes',
-    prix: 8.00,
-    unite: '75cl',
-    categorie: 'cremant',
-    rupture: true
   }
+  // Crémant (id 103) retiré du catalogue (déc. 2026) : la fiche reste en base, inactive, pour l'historique des commandes
 ];

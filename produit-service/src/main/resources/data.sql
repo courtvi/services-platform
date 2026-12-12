@@ -11,7 +11,7 @@ INSERT INTO produit (id, name, description, price, taux_tva) SELECT 4, 'miel_sap
 INSERT INTO produit (id, name, description, price, taux_tva) SELECT 5, 'miel_tilleul', 'Miel de tilleul - 250 g', 8.06, 5.50 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 5);  -- 8.50 TTC
 INSERT INTO produit (id, name, description, price, taux_tva) SELECT 6, 'coffret_decouverte', 'Coffret découverte miels', 23.60, 5.50 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 6);  -- 24.90 TTC
 INSERT INTO produit (id, name, description, price, taux_tva) SELECT 101, 'vin_rouge', 'Vin rouge - Saulnes - 75cl', 5.83, 20.00 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 101);  -- 7.00 TTC
-INSERT INTO produit (id, name, description, price, taux_tva) SELECT 102, 'vin_blanc', 'Vin blanc - Saulnes - 75cl', 5.83, 20.00 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 102);  -- 7.00 TTC
+INSERT INTO produit (id, name, description, price, taux_tva) SELECT 102, 'vin_blanc', 'Effervescent - Saulnes - 75cl', 5.83, 20.00 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 102);  -- 7.00 TTC
 INSERT INTO produit (id, name, description, price, taux_tva) SELECT 103, 'cremant', 'Crémant - Saulnes - 75cl', 6.67, 20.00 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 103);  -- 8.00 TTC
 INSERT INTO produit (id, name, description, price, taux_tva) SELECT 201, 'petit_pain_blanc', 'Petit pain blanc', 0.62, 5.50 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 201);  -- 0.65 TTC
 INSERT INTO produit (id, name, description, price, taux_tva) SELECT 202, 'petit_pain_cereales', 'Petit pain aux céréales', 0.62, 5.50 WHERE NOT EXISTS (SELECT 1 FROM produit WHERE id = 202);  -- 0.65 TTC
@@ -37,7 +37,7 @@ INSERT INTO fiche_boutique (produit_id, boutique_id, origine, unite, categorie, 
 INSERT INTO fiche_boutique (produit_id, boutique_id, origine, unite, categorie, tag_cle, image, rupture, annee, actif) SELECT 6, 'miel', 'Sélection', '3 x 125 g', 'coffret', 'ideeCadeau', NULL, FALSE, NULL, FALSE WHERE NOT EXISTS (SELECT 1 FROM fiche_boutique WHERE boutique_id = 'miel' AND produit_id = 6);
 INSERT INTO fiche_boutique (produit_id, boutique_id, origine, unite, categorie, tag_cle, image, rupture, annee, actif) SELECT 101, 'vin', 'Saulnes', '75cl', 'rouge', 'bestSeller', NULL, TRUE, NULL, TRUE WHERE NOT EXISTS (SELECT 1 FROM fiche_boutique WHERE boutique_id = 'vin' AND produit_id = 101);
 INSERT INTO fiche_boutique (produit_id, boutique_id, origine, unite, categorie, tag_cle, image, rupture, annee, actif) SELECT 102, 'vin', 'Saulnes', '75cl', 'blanc', 'populaire', '/assets/images/ettiquette-2026.png', FALSE, '2026', TRUE WHERE NOT EXISTS (SELECT 1 FROM fiche_boutique WHERE boutique_id = 'vin' AND produit_id = 102);
-INSERT INTO fiche_boutique (produit_id, boutique_id, origine, unite, categorie, tag_cle, image, rupture, annee, actif) SELECT 103, 'vin', 'Saulnes', '75cl', 'cremant', NULL, NULL, TRUE, NULL, TRUE WHERE NOT EXISTS (SELECT 1 FROM fiche_boutique WHERE boutique_id = 'vin' AND produit_id = 103);
+INSERT INTO fiche_boutique (produit_id, boutique_id, origine, unite, categorie, tag_cle, image, rupture, annee, actif) SELECT 103, 'vin', 'Saulnes', '75cl', 'cremant', NULL, NULL, TRUE, NULL, FALSE WHERE NOT EXISTS (SELECT 1 FROM fiche_boutique WHERE boutique_id = 'vin' AND produit_id = 103);
 
 -- Les produits créés ensuite via l'API prennent des ids à partir de 1000 (pas de collision avec les ids fixes).
 ALTER TABLE produit ALTER COLUMN id RESTART WITH 1000;
