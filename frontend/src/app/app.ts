@@ -7,6 +7,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import Keycloak from 'keycloak-js';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { estAdmin } from './core/auth/auth.guard';
 
 @Component({
   selector: 'app-root',
@@ -35,7 +36,7 @@ export class App implements OnInit {
     if (this.isLoggedIn()) {
       const profile = await this.keycloak.loadUserProfile();
       this.username.set(profile.firstName ?? profile.username ?? 'Utilisateur');
-      this.isAdmin.set(this.keycloak.hasResourceRole('ADMIN'));
+      this.isAdmin.set(estAdmin(this.keycloak));
     }
   }
 
