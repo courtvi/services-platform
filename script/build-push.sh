@@ -46,8 +46,14 @@ case "$MODE" in
   build) log "Build des images $REGISTRY/*:$IMAGE_TAG (sans push)" ;;
   push)  log "Push vers $REGISTRY (tag $IMAGE_TAG)" ;;
 esac
+# ONLY_IMAGES : limite le travail à ces images (noms séparés par des espaces), choisies par
+# script/select-images.sh ; vide ou absent : toutes. Le pipeline ne reconstruit que ce qui a changé.
+ONLY_IMAGES="${ONLY_IMAGES-__toutes__}"
+n=0
 for entry in "${IMAGES[@]}"; do
   name="${entry%%:*}"; dir="${entry#*:}"
+  if [ "$ONLY_IMAGES" != "__toutes__" ] && [[ " $ONLY_IMAGES " != *" $name "* ]]; then continue; fi
+  n=$((n + 1))
   ref="$REGISTRY/$name"
   echo "  → $ref:$IMAGE_TAG"
   if [ "$MODE" != push ]; then
@@ -64,7 +70,7 @@ for entry in "${IMAGES[@]}"; do
   fi
 done
 case "$MODE" in
-  all)   ok "7 images construites et poussées" ;;
-  build) ok "7 images construites" ;;
-  push)  ok "7 images poussées" ;;
+  all)   ok "$n image(s) construite(s) et poussée(s)" ;;
+  build) ok "$n image(s) construite(s)" ;;
+  push)  ok "$n image(s) poussée(s)" ;;
 esac

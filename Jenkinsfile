@@ -12,6 +12,9 @@
 //   Dépendances (SCA)           Trivy fs : pom.xml, package-lock.json, jars construits (bloquant)
 //   Dockerfiles et manifestes   Hadolint (bloquant sur les erreurs) + Trivy config (non bloquant)
 //   Images                      Trivy (bloquant : HIGH/CRITICAL corrigeables) + SBOM CycloneDX par image
+//   Images à déployer           seulement celles dont le code a changé depuis la version en service dans k3s
+//                               (script/select-images.sh) ; les autres gardent leur tag, sans redémarrage.
+//                               DEPLOY_ALL : tout reconstruire et redéployer.
 //   Qualité                     SonarQube (un projet par service) + quality gate (bloquant)
 // « Bloquant » : build en échec avec STRICT (par défaut), sinon UNSTABLE ; dans les deux cas, ni push ni
 // déploiement (ils exigent un build entièrement vert).
@@ -52,6 +55,7 @@ pipeline {
         booleanParam(name: 'STRICT',        defaultValue: true, description: 'Échec du build si une analyse de sécurité bloquante trouve un problème (sinon : UNSTABLE)')
         booleanParam(name: 'PUSH',          defaultValue: true, description: 'Pousser les images sur ghcr.io (si toutes les vérifications passent)')
         booleanParam(name: 'DEPLOY',        defaultValue: true, description: 'Déployer sur le k3s (si toutes les vérifications passent ; nécessite PUSH ou un tag déjà poussé)')
+        booleanParam(name: 'DEPLOY_ALL',    defaultValue: false, description: 'Reconstruire et redéployer toutes les images (par défaut : seulement celles dont le code a changé depuis la version en service)')
         string(name: 'TARGET_HOST', defaultValue: 'localhost', description: 'Adresse qui expose les NodePorts (test de fumée, Keycloak) ; localhost depuis l\'agent WSL')
         string(name: 'PUBLIC_URL', defaultValue: 'https://lorrconnect.com', description: 'Adresse publique du site (tunnel Cloudflare). Vide = plateforme uniquement locale')
         string(name: 'KEYCLOAK_PUBLIC_URL', defaultValue: 'https://keycloak.lorrconnect.com', description: 'Adresse publique de Keycloak (vide = même adresse que PUBLIC_URL)')
@@ -106,6 +110,26 @@ pipeline {
                     if (env.NIGHTLY == 'true') {
                         currentBuild.description = 'Contrôle de sécurité nocturne'
                         echo 'Contrôle de sécurité nocturne : ni push ni déploiement'
+                    }
+                }
+            }
+        }
+
+        stage('Images à déployer') {
+            // Seules les images dont le code a changé depuis la version en service dans k3s sont
+            // reconstruites, scannées, poussées et redéployées ; les autres gardent leur tag et leurs
+            // pods ne redémarrent pas (script/select-images.sh). DEPLOY_ALL : toutes.
+            when { environment name: 'NIGHTLY', value: 'false' }
+            steps {
+                withCredentials([file(credentialsId: 'k3s-kubeconfig', variable: 'KUBECONFIG')]) {
+                    script {
+                        def choix = sh(returnStdout: true,
+                                script: "DEPLOY_ALL=${params.DEPLOY_ALL} bash script/select-images.sh").trim()
+                        def valeurs = choix.readLines().collectEntries { l ->
+                            def i = l.indexOf('='); [(l.substring(0, i)): l.substring(i + 1)] }
+                        env.BUILD_IMAGES = valeurs['BUILD_IMAGES'] ?: ''
+                        env.IMAGE_TAGS = valeurs['IMAGE_TAGS'] ?: ''
+                        currentBuild.description = env.BUILD_IMAGES ? "Images : ${env.BUILD_IMAGES}" : 'Aucune image à redéployer'
                     }
                 }
             }
@@ -177,12 +201,18 @@ pipeline {
         }
 
         stage('Images et scan Trivy') {
-            when { environment name: 'NIGHTLY', value: 'false' }
+            when {
+                allOf {
+                    environment name: 'NIGHTLY', value: 'false'
+                    expression { env.BUILD_IMAGES?.trim() }
+                }
+            }
             steps {
-                // Construction locale sans push : les images ne partent sur ghcr.io qu'une fois scannées
-                sh 'MODE=build bash script/build-push.sh'
+                // Construction locale sans push : les images ne partent sur ghcr.io qu'une fois scannées.
+                // Uniquement les images modifiées (BUILD_IMAGES, étape « Images à déployer »).
+                sh 'MODE=build ONLY_IMAGES="$BUILD_IMAGES" bash script/build-push.sh'
                 sh '''
-                    for name in $IMAGES; do
+                    for name in $BUILD_IMAGES; do
                       ref="$REGISTRY/$name:$IMAGE_TAG"
                       # SBOM CycloneDX : inventaire complet des composants de l'image, archivé avec le build
                       docker run --rm $MOUNT $DOCKER_SOCK -v $TRIVY_CACHE:/root/.cache/ $TRIVY_IMAGE image --quiet \
@@ -194,7 +224,7 @@ pipeline {
                 securityGate('Trivy : vulnérabilité HIGH/CRITICAL corrigeable dans une image') {
                     sh '''
                         status=0
-                        for name in $IMAGES; do
+                        for name in $BUILD_IMAGES; do
                           echo "== $name"
                           docker run --rm $DOCKER_SOCK -v $TRIVY_CACHE:/root/.cache/ $TRIVY_IMAGE image --quiet \
                             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$REGISTRY/$name:$IMAGE_TAG" || status=1
@@ -335,12 +365,13 @@ EOF
                 allOf {
                     expression { params.PUSH }
                     environment name: 'NIGHTLY', value: 'false'
+                    expression { env.BUILD_IMAGES?.trim() }
                     expression { currentBuild.currentResult == 'SUCCESS' }
                 }
             }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
-                    sh 'MODE=push bash script/build-push.sh'
+                    sh 'MODE=push ONLY_IMAGES="$BUILD_IMAGES" bash script/build-push.sh'
                 }
             }
         }
@@ -359,6 +390,7 @@ EOF
                     file(credentialsId: 'k3s-kubeconfig', variable: 'KUBECONFIG'),
                     string(credentialsId: 'mtls-p12-password', variable: 'P12_PASSWORD')
                 ]) {
+                    // IMAGE_TAGS : les images inchangées gardent leur tag en service (pas de redémarrage)
                     sh 'bash script/deploy-registry.sh'
                 }
             }
@@ -391,7 +423,7 @@ EOF
                 done
             '''
         }
-        success  { echo "Pipeline réussi ✅ — images ${env.REGISTRY}/*:${env.IMAGE_TAG}" }
+        success  { echo "Pipeline réussi ✅ — ${env.BUILD_IMAGES ? 'images reconstruites : ' + env.BUILD_IMAGES + ' (' + env.IMAGE_TAG + ')' : 'aucune image reconstruite'}" }
         unstable { echo 'Pipeline instable ⚠️ — voir les rapports de sécurité (Artifacts) et SonarQube' }
         failure  { echo 'Pipeline en échec ❌' }
     }

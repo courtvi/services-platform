@@ -6,6 +6,8 @@
 #
 # Variables :
 #   IMAGE_TAG     (obligatoire) tag déployé, poussé au préalable par build-push.sh
+#   IMAGE_TAGS    facultatif : tag par image (« nom=tag nom=tag … », fourni par select-images.sh).
+#                 Une image qui garde son tag en service n'est pas redémarrée. Absent : IMAGE_TAG partout.
 #   KUBECONFIG    accès au cluster (fichier kubeconfig de k3s)
 #   GHCR_USER / GHCR_TOKEN   pour le secret de pull « ghcr-pull » (token avec read:packages)
 #   REGISTRY      défaut : ghcr.io/courtvi
@@ -66,8 +68,15 @@ log "Manifestes (images $REGISTRY/*:$IMAGE_TAG${PUBLIC_URL:+, adresse publique $
 # puis l'adresse publique à la place des marqueurs de la variante « public ».
 # Un changement d'image ou de configuration redéploie les pods concernés.
 prepare_postgres_strategy
+# Tag par image d'abord (IMAGE_TAGS), puis IMAGE_TAG pour les autres
+TAG_SED=()
+for it in ${IMAGE_TAGS:-}; do
+  [[ "$it" =~ ^[a-z0-9-]+=[A-Za-z0-9._-]+$ ]] || fail "IMAGE_TAGS invalide : $it"
+  TAG_SED+=(-e "s#image: ghcr\.io/courtvi/${it%%=*}:latest#image: ${REGISTRY}/${it%%=*}:${it#*=}#")
+done
+[ -z "${IMAGE_TAGS:-}" ] || ok "tags : $IMAGE_TAGS"
 kubectl kustomize "$(native_path "$KUSTOMIZE_DIR")" \
-  | sed -E -e "s#image: ghcr\.io/courtvi/([a-z0-9-]+):latest#image: ${REGISTRY}/\1:${IMAGE_TAG}#" \
+  | sed -E "${TAG_SED[@]}" -e "s#image: ghcr\.io/courtvi/([a-z0-9-]+):latest#image: ${REGISTRY}/\1:${IMAGE_TAG}#" \
            -e "s#__PUBLIC_URL__#${PUBLIC_URL:-}#g" \
            -e "s#__KEYCLOAK_URL__#${KEYCLOAK_PUBLIC_URL:-}#g" -e "s#__ADMIN_URL__#${ADMIN_URL:-}#g" \
   | kubectl apply -f -
