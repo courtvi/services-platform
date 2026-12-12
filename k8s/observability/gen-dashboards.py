@@ -5,6 +5,7 @@
 # script/push-dashboards.py).
 #   - Golden signals : trafic, erreurs, latence, saturation par service
 #   - SLI / SLO      : disponibilité et latence, budget d'erreur, burn rate
+#   - Bases de données : Postgres (disponibilité, connexions, activité, cache, verrous, taille)
 #
 # Usage : python3 k8s/observability/gen-dashboards.py   (puis redéployer)
 # Chaque déploiement remplace les tableaux : les modifications faites dans Grafana ne sont pas
@@ -279,8 +280,114 @@ def sli_slo():
 
 
 # -----------------------------------------------------------------------------
+# Bases de données (Postgres, via les exporteurs postgres-exporter des pods Postgres)
+# -----------------------------------------------------------------------------
+# Libellé « database » : la base surveillée (commande, keycloak), posé par le collecteur
+# (otel-collector.yml) ; « datname » : la base Postgres interne vue par l'exporteur.
+DB = 'job="postgres", database=~"$database"'
+APP_DB = DB + ', datname!~"template.*"'      # sans les bases modèles de Postgres
+
+
+def pg_counter(name, extra=""):
+    # Compteurs de l'exporteur : le suffixe _total peut être ajouté à la conversion OpenTelemetry → Prometheus
+    return '{__name__=~"' + name + '(_total)?", ' + APP_DB + extra + '}'
+
+
+def pg_rate(name, by="database", extra=""):
+    return f"sum by ({by}) (rate({pg_counter(name, extra)}[5m]))"
+
+
+CACHE_HIT = (f"{pg_rate('pg_stat_database_blks_hit', '{by}')} / ({pg_rate('pg_stat_database_blks_hit', '{by}')}"
+             f" + {pg_rate('pg_stat_database_blks_read', '{by}')})")
+MAX_TX = '{__name__=~"pg_stat_activity_max_tx_duration(_seconds)?", ' + DB + '}'
+
+
+def var_database():
+    return {"name": "database", "label": "Base", "type": "query", "datasource": DS,
+            "query": {"query": 'label_values(pg_up{job="postgres"}, database)', "refId": "database"},
+            "definition": 'label_values(pg_up{job="postgres"}, database)', "refresh": 2, "sort": 1,
+            "multi": True, "includeAll": True, "current": {"text": ["All"], "value": ["$__all"]}, "hide": 0}
+
+
+def databases():
+    L = Layout()
+    P = []
+    P.append(row(L, "Vue d'ensemble (bases sélectionnées)"))
+    P.append(stat(L, "Bases joignables", f"sum(pg_up{{{DB}}}) / count(pg_up{{{DB}}})", "percentunit",
+                  thresholds([("red", None), ("green", 1)]), 0, w=4,
+                  desc="Part des bases que leur exporteur joint (100 % = toutes disponibles)"))
+    P.append(stat(L, "Connexions utilisées (max)",
+                  f"max(sum by (database) (pg_stat_activity_count{{{DB}}}) / max by (database) (pg_settings_max_connections{{{DB}}}))",
+                  "percentunit", thresholds([("green", None), ("orange", 0.7), ("red", 0.9)]), 1, w=4,
+                  desc="Base la plus chargée : connexions ouvertes / max_connections"))
+    P.append(stat(L, "Cache hit", CACHE_HIT.replace("{by}", "job"), "percentunit",
+                  thresholds([("red", None), ("orange", 0.9), ("green", 0.99)]), 2, w=4,
+                  desc="Lectures servies depuis la mémoire (shared_buffers) plutôt que le disque. Visé : > 99 %"))
+    P.append(stat(L, "Transactions", f"sum(rate({pg_counter('pg_stat_database_xact_commit')}[5m]))"
+                  f" + sum(rate({pg_counter('pg_stat_database_xact_rollback')}[5m]))", "ops", decimals=2, w=4,
+                  desc="Transactions par seconde (validées + annulées), moyenne sur 5 min"))
+    P.append(stat(L, "Deadlocks (1 h)", f"sum(increase({pg_counter('pg_stat_database_deadlocks')}[1h])) or vector(0)",
+                  "short", thresholds([("green", None), ("red", 1)]), 0, w=4,
+                  desc="Interblocages détectés par Postgres sur la dernière heure"))
+    P.append(stat(L, "Taille totale", f"sum(pg_database_size_bytes{{{APP_DB}}})", "bytes", decimals=1, w=4,
+                  desc="Espace disque occupé par les bases sélectionnées"))
+
+    P.append(row(L, "Connexions"))
+    P.append(ts(L, "Connexions par état", [(f"sum by (database, state) (pg_stat_activity_count{{{DB}}})",
+                                             "{{database}} · {{state}}")], "short",
+                "active : requête en cours ; idle : connexion ouverte au repos (pool) ; "
+                "idle in transaction : transaction ouverte sans activité (à surveiller)", min_=0))
+    P.append(ts(L, "Connexions utilisées / max_connections",
+                [(f"sum by (database) (pg_stat_activity_count{{{DB}}}) / max by (database) (pg_settings_max_connections{{{DB}}})",
+                  "{{database}}")], "percentunit", "Au-delà de 80 %, risque de refus de connexion",
+                min_=0, max_=1, th=thresholds([("green", None), ("red", 0.8)])))
+
+    P.append(row(L, "Activité"))
+    P.append(ts(L, "Transactions par seconde",
+                [(pg_rate("pg_stat_database_xact_commit"), "{{database}} validées"),
+                 (pg_rate("pg_stat_database_xact_rollback"), "{{database}} annulées")], "ops",
+                "Des annulations en hausse signalent souvent des erreurs applicatives", min_=0))
+    P.append(ts(L, "Cache hit par base", [(CACHE_HIT.replace("{by}", "database"), "{{database}}")], "percentunit",
+                "Sous 99 % : la base lit beaucoup sur disque (mémoire insuffisante ou requêtes sans index)",
+                min_=0, max_=1, th=thresholds([("red", None), ("green", 0.99)])))
+    P.append(ts(L, "Lignes lues et écrites",
+                [(pg_rate("pg_stat_database_tup_fetched"), "{{database}} lues"),
+                 (pg_rate("pg_stat_database_tup_inserted"), "{{database}} insérées"),
+                 (pg_rate("pg_stat_database_tup_updated"), "{{database}} modifiées"),
+                 (pg_rate("pg_stat_database_tup_deleted"), "{{database}} supprimées")], "rowsps",
+                "Lignes par seconde", min_=0))
+    P.append(ts(L, "Fichiers temporaires", [(pg_rate("pg_stat_database_temp_bytes"), "{{database}}")], "Bps",
+                "Requêtes dont le tri ou le hachage déborde de work_mem sur le disque : à optimiser si fréquent",
+                min_=0))
+
+    P.append(row(L, "Verrous et anomalies"))
+    P.append(ts(L, "Verrous par mode", [(f"sum by (database, mode) (pg_locks_count{{{APP_DB}}})",
+                                          "{{database}} · {{mode}}")], "short",
+                "Les verrous exclusifs qui s'accumulent révèlent des transactions qui se bloquent", min_=0))
+    P.append(ts(L, "Transaction la plus longue", [(f"max by (database) ({MAX_TX})", "{{database}}")], "s",
+                "Durée de la plus vieille transaction ouverte : une transaction longue bloque le nettoyage (VACUUM)",
+                min_=0, th=thresholds([("green", None), ("red", 300)])))
+    P.append(ts(L, "Deadlocks et conflits",
+                [(f"sum by (database) (increase({pg_counter('pg_stat_database_deadlocks')}[5m]))", "{{database}} deadlocks"),
+                 (f"sum by (database) (increase({pg_counter('pg_stat_database_conflicts')}[5m]))", "{{database}} conflits")],
+                "short", "Nombre sur 5 min ; devrait rester à 0", min_=0))
+    P.append(ts(L, "Disponibilité des bases", [(f"pg_up{{{DB}}}", "{{database}}")], "short",
+                "1 = l'exporteur joint la base ; 0 = base arrêtée ou injoignable", min_=0, max_=1))
+
+    P.append(row(L, "Stockage"))
+    P.append(ts(L, "Taille des bases", [(f"sum by (database, datname) (pg_database_size_bytes{{{APP_DB}}})",
+                                          "{{database}} · {{datname}}")], "bytes",
+                "Évolution de l'espace disque occupé, par base Postgres", w=24, min_=0))
+
+    return dashboard("sp-databases", "Bases de données (Postgres)",
+                     "Disponibilité, connexions, activité, cache, verrous et taille des bases Postgres "
+                     "(commande, keycloak), lues par les exporteurs postgres-exporter",
+                     P, [var_datasource(), var_database()])
+
+
+# -----------------------------------------------------------------------------
 def main():
-    dashboards = {"golden-signals.json": golden(), "sli-slo.json": sli_slo()}
+    dashboards = {"golden-signals.json": golden(), "sli-slo.json": sli_slo(), "databases.json": databases()}
     os.makedirs(OUT_DIR, exist_ok=True)
     for name, d in dashboards.items():
         out = os.path.join(OUT_DIR, name)
