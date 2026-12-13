@@ -56,12 +56,12 @@ ensure_namespaces() {
 }
 
 # --- Secrets applicatifs (créés une seule fois) -------------------------------
-secret_if_absent() {  # secret_if_absent <nom> <arguments de kubectl create secret generic...>
-  local name=$1; shift
-  if kubectl get secret "$name" -n "$NS" >/dev/null 2>&1; then
-    echo "  = $name (existe déjà)"
+secret_if_absent() {  # secret_if_absent <nom> <arguments de kubectl create secret generic...> (namespace : SECRET_NS, défaut NS)
+  local name=$1 ns="${SECRET_NS:-$NS}"; shift
+  if kubectl get secret "$name" -n "$ns" >/dev/null 2>&1; then
+    echo "  = $name${SECRET_NS:+ ($SECRET_NS)} (existe déjà)"
   else
-    kubectl create secret generic "$name" -n "$NS" "$@" >/dev/null && echo "  + $name"
+    kubectl create secret generic "$name" -n "$ns" "$@" >/dev/null && echo "  + $name${SECRET_NS:+ ($SECRET_NS)}"
   fi
 }
 
@@ -79,6 +79,13 @@ create_app_secrets() {
     --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)"
   secret_if_absent postgres-commande-secret \
     --from-literal=POSTGRES_USER=commande --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" --from-literal=POSTGRES_DB=commandedb
+  # Base partagée des services métier : compte d'administration, puis un compte par service. Chaque service
+  # lit son mot de passe dans son propre secret, dans son namespace (product-service est dans « default »).
+  secret_if_absent postgres-services-secret \
+    --from-literal=POSTGRES_USER=plateforme --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" --from-literal=POSTGRES_DB=postgres
+  secret_if_absent client-db-secret --from-literal=DB_PASSWORD="$(openssl rand -hex 16)"
+  secret_if_absent devis-db-secret  --from-literal=DB_PASSWORD="$(openssl rand -hex 16)"
+  SECRET_NS=default secret_if_absent produit-db-secret --from-literal=DB_PASSWORD="$(openssl rand -hex 16)"
   # Compte « monitoring » des exporteurs Postgres (lecture seule, rôle pg_monitor)
   secret_if_absent postgres-exporter-secret --from-literal=DATA_SOURCE_PASS="$(openssl rand -hex 16)"
   secret_if_absent mail-secret \
@@ -90,7 +97,7 @@ create_app_secrets() {
 # la stratégie une fois, avant d'appliquer les manifestes (sans redémarrer les pods).
 prepare_postgres_strategy() {
   local d
-  for d in postgres-keycloak postgres-commande; do
+  for d in postgres-keycloak postgres-commande postgres-services; do
     if [ "$(kubectl get deployment "$d" -n "$NS" -o jsonpath='{.spec.strategy.type}' 2>/dev/null)" = "RollingUpdate" ]; then
       kubectl patch deployment "$d" -n "$NS" --type=json \
         -p '[{"op":"remove","path":"/spec/strategy/rollingUpdate"},{"op":"replace","path":"/spec/strategy/type","value":"Recreate"}]' >/dev/null
@@ -106,7 +113,7 @@ setup_db_monitoring() {
   local pass d
   pass=$(kubectl get secret postgres-exporter-secret -n "$NS" -o jsonpath='{.data.DATA_SOURCE_PASS}' | base64 -d)
   [[ "$pass" =~ ^[0-9a-f]+$ ]] || fail "mot de passe du compte monitoring inattendu (secret postgres-exporter-secret)"
-  for d in postgres-keycloak postgres-commande; do
+  for d in postgres-keycloak postgres-commande postgres-services; do
     # SQL passé par l'entrée standard : le mot de passe n'apparaît pas dans la ligne de commande
     kubectl exec -i -n "$NS" deploy/"$d" -c "$d" -- sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres' >/dev/null <<SQL \
       && ok "$d" || fail "$d : création du compte monitoring impossible"
@@ -115,6 +122,30 @@ SET client_min_messages = warning;
 SELECT 'CREATE ROLE monitoring LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'monitoring') \\gexec
 ALTER ROLE monitoring WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'pass';
 GRANT pg_monitor TO monitoring;
+SQL
+  done
+}
+
+# Base partagée des services métier : un compte et une base par service (produit, client, devis),
+# créés s'ils manquent. Le mot de passe d'un compte n'est défini qu'à sa création (valeur de son secret,
+# créé une seule fois par create_app_secrets) et jamais modifié ensuite ; aucune base n'est supprimée ni vidée.
+setup_service_databases() {
+  local svc ns pass
+  for svc in produit client devis; do
+    ns="$NS"; [ "$svc" = produit ] && ns=default
+    pass=$(kubectl get secret "$svc-db-secret" -n "$ns" -o jsonpath='{.data.DB_PASSWORD}' | base64 -d)
+    [[ "$pass" =~ ^[0-9a-f]+$ ]] || fail "mot de passe inattendu dans le secret $svc-db-secret ($ns)"
+    # SQL passé par l'entrée standard : le mot de passe n'apparaît pas dans la ligne de commande
+    kubectl exec -i -n "$NS" deploy/postgres-services -c postgres-services -- \
+      sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres' >/dev/null <<SQL \
+      && ok "base ${svc}db (compte $svc)" || fail "base ${svc}db : création impossible"
+\\set pass '$pass'
+SET client_min_messages = warning;
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', '$svc', :'pass') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$svc') \\gexec
+ALTER ROLE $svc WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+SELECT 'CREATE DATABASE ${svc}db OWNER $svc' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${svc}db') \\gexec
+REVOKE CONNECT, TEMPORARY ON DATABASE ${svc}db FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE ${svc}db TO $svc;
 SQL
   done
 }
@@ -203,6 +234,9 @@ wait_platform() {
   wait_for keycloak          "$NS" 300s
   wait_for eureka            "$NS" 180s
   wait_for postgres-commande "$NS" 180s
+  wait_for postgres-services "$NS" 180s
+  log "Bases des services (postgres-services)"
+  setup_service_databases
   wait_for product-service   default 240s
   wait_for client-service    "$NS" 240s
   wait_for commande-service  "$NS" 240s

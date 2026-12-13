@@ -1,0 +1,163 @@
+# =============================================================================
+# Base Postgres partagée des services métier : une base et un compte par service
+# (produitdb/produit, clientdb/client, devisdb/devis), créés par script/lib/deploy-common.sh
+# (setup_service_databases). Chaque service ne voit que sa base ; le compte « plateforme »
+# (secret postgres-services-secret) n'est utilisé que pour l'administration.
+# Même durcissement que postgres-commande (non-root, système de fichiers en lecture seule).
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-services-pvc
+  namespace: lorrconnect
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-services
+  namespace: lorrconnect
+  labels:
+    app: postgres-services
+spec:
+  replicas: 1
+  # Recreate : l'ancien pod s'arrête avant que le nouveau démarre. Deux Postgres ne doivent
+  # jamais ouvrir le même répertoire de données (risque de corruption)
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postgres-services
+  template:
+    metadata:
+      labels:
+        app: postgres-services
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      # Nouvelle installation : le stockage de k3s (local-path) crée le volume au nom de root, ce qui
+      # empêcherait Postgres (non-root) d'initialiser sa base. Ce conteneur en donne la propriété à
+      # l'utilisateur postgres (UID 999) ; sur un volume déjà correct, il ne change rien.
+      # Seul conteneur démarré en root : uniquement les droits CHOWN et FOWNER, puis il s'arrête.
+      initContainers:
+        - name: data-permissions
+          image: busybox:1.37.0
+          command: ["sh", "-c", "[ \"$(stat -c %u /data)\" = 999 ] || chown 999:999 /data; chmod 700 /data"]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "FOWNER"]
+          volumeMounts:
+            - name: postgres-services-data
+              mountPath: /data
+      containers:
+        - name: postgres-services
+          image: postgres:16
+          # Utilisateur postgres de l'image (UID 999), propriétaire des données ; rien d'autre n'est
+          # inscriptible que le volume de données, le socket (/var/run/postgresql) et /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: postgres-services-secret
+          volumeMounts:
+            - name: postgres-services-data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "plateforme", "-d", "postgres"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "plateforme", "-d", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "768Mi"
+              cpu: "500m"
+        # Exporteur de métriques Postgres (lu par le collecteur otel-collector) : compte « monitoring » en lecture seule
+        # (rôle pg_monitor), créé par le script de déploiement
+        - name: postgres-exporter
+          image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: metrics
+              containerPort: 9187
+          env:
+            - name: DATA_SOURCE_URI
+              value: "localhost:5432/postgres?sslmode=disable"
+            - name: DATA_SOURCE_USER
+              value: monitoring
+            - name: DATA_SOURCE_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-exporter-secret
+                  key: DATA_SOURCE_PASS
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "20m"
+            limits:
+              memory: "64Mi"
+              cpu: "100m"
+      volumes:
+        - name: postgres-services-data
+          persistentVolumeClaim:
+            claimName: postgres-services-pvc
+        - name: run
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-services
+  namespace: lorrconnect
+spec:
+  selector:
+    app: postgres-services
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+    - name: metrics
+      port: 9187
+      targetPort: metrics

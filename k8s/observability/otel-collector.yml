@@ -43,6 +43,9 @@ data:
                 - targets: ["postgres-keycloak.lorrconnect.svc.cluster.local:9187"]
                   labels:
                     database: keycloak
+                - targets: ["postgres-services.lorrconnect.svc.cluster.local:9187"]
+                  labels:
+                    database: services
             - job_name: "keycloak"
               scrape_interval: 30s
               metrics_path: /metrics

@@ -91,6 +91,7 @@ apply keycloak/service.yml
 apply eureka-server/deployment.yml
 apply eureka-server/service.yml
 apply commande-service/postgres.yml
+apply postgres-services/postgres.yml       # bases de produit-, client- et devis-service
 apply product-service/deployment.yml        # namespace default
 apply client-service/deployment.yml
 apply commande-service/deployment.yml

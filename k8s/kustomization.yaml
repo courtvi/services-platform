@@ -19,6 +19,7 @@ resources:
   - commande-service/postgres.yml
   - commande-service/deployment.yml
   - commande-service/service.yml
+  - postgres-services/postgres.yml          # bases de produit-, client- et devis-service
   - product-service/deployment.yml          # namespace default
   - client-service/deployment.yml
   - devis-service/deployment.yml
