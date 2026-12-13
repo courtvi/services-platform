@@ -229,28 +229,15 @@ push_dashboards() {
 # --- Keycloak -------------------------------------------------------------------
 setup_keycloak() {
   log "Keycloak (realm, clients du front, rôles, compte de connexion)"
-  local cred_file="$MTLS_OUT_DIR/.app-credentials"
-  mkdir -p "$MTLS_OUT_DIR"     # absent quand les certificats du cluster ont été conservés
   APP_USER="${APP_USER:-admin@lorrconnect.local}"
-  # Le mot de passe du compte n'est imposé que s'il est connu (fourni, ou conservé par un déploiement
-  # précédent depuis cette machine). Un mot de passe tiré au hasard ne sert qu'à créer le compte :
-  # il n'écrase pas celui d'un compte existant (cas d'un déploiement depuis une autre machine).
-  KC_RESET_PASSWORD=1
-  if [ -z "${APP_PASSWORD:-}" ]; then
-    if [ -f "$cred_file" ] && grep -q "^$APP_USER " "$cred_file"; then
-      APP_PASSWORD=$(grep "^$APP_USER " "$cred_file" | cut -d' ' -f2)
-    else
-      APP_PASSWORD=$(openssl rand -hex 8)
-      KC_RESET_PASSWORD=0
-    fi
-  fi
-  ( umask 077; echo "$APP_USER $APP_PASSWORD" > "$cred_file" )
+  # Aucun mot de passe tiré au hasard ni enregistré : celui du compte se gère dans la console Keycloak.
+  # APP_PASSWORD (facultatif) ne sert qu'à créer le compte s'il n'existe pas ; il ne modifie jamais un compte existant.
   # Identifiants d'administration Keycloak : lus dans le secret, passés par l'environnement (jamais affichés)
   local kc_admin kc_admin_pwd
   kc_admin=$(kubectl get secret keycloak-admin-secret -n "$NS" -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_USERNAME}' | base64 -d)
   kc_admin_pwd=$(kubectl get secret keycloak-admin-secret -n "$NS" -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d)
   KC_ADMIN="$kc_admin" KC_ADMIN_PASSWORD="$kc_admin_pwd" \
-  APP_USER="$APP_USER" APP_PASSWORD="$APP_PASSWORD" KC_RESET_PASSWORD="$KC_RESET_PASSWORD" KC_URL="http://$TARGET_HOST:30090" PUBLIC_URL="${PUBLIC_URL:-}" \
+  APP_USER="$APP_USER" APP_PASSWORD="${APP_PASSWORD:-}" KC_URL="http://$TARGET_HOST:30090" PUBLIC_URL="${PUBLIC_URL:-}" \
     "$(python_cmd)" "$(native_path "$ROOT/script/keycloak-setup.py")" \
                     "$(native_path "$ROOT/k8s/keycloak/realm/realm-export.json")"
 }
@@ -267,10 +254,5 @@ print_status() {
   echo "              kubectl get secret keycloak-admin-secret -n $NS -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d)"
   echo "  Gateway   : http://$TARGET_HOST:31803"
   echo "  Grafana   : http://localhost:3000  (stack d'observabilité commune, dossier « services-platform »)"
-  if [ -n "${JENKINS_URL:-}" ]; then
-    # pas de mot de passe dans la console Jenkins
-    echo "  Connexion : $APP_USER (mot de passe dans $MTLS_OUT_DIR/.app-credentials)"
-  else
-    echo "  Connexion : $APP_USER / $APP_PASSWORD   (conservé dans $MTLS_OUT_DIR/.app-credentials)"
-  fi
+  echo "  Connexion : $APP_USER (mot de passe géré dans la console Keycloak, realm lorrconnect)"
 }

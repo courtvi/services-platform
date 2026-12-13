@@ -12,7 +12,7 @@
 #   MTLS_OUT_DIR=...      dossier des certificats (défaut : k8s/mtls/out)
 #   P12_PASSWORD=...      mot de passe des keystores mTLS (sinon généré puis conservé)
 #   APP_USER=...          compte de connexion créé dans Keycloak (défaut : admin@lorrconnect.local)
-#   APP_PASSWORD=...      son mot de passe (défaut : généré et affiché à la fin)
+#   APP_PASSWORD=...      mot de passe, utilisé seulement pour créer le compte s'il n'existe pas (jamais modifié ensuite)
 #   MAIL_USERNAME / MAIL_PASSWORD   identifiants SMTP pour les emails de commande (facultatif)
 #
 # Le script est relançable : secrets, certificats et compte Keycloak ne sont créés qu'une fois.

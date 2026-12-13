@@ -5,11 +5,12 @@ Prépare Keycloak pour la plateforme (idempotent) :
   - clients publics du front (chabeille, cuvedesaulnes) s'ils n'existent pas
   - rôles CLIENT et ADMIN du realm (lus par le front et les microservices dans realm_access.roles)
   - migration : l'ancien client « haller » et ses rôles sont retirés (droits recopiés en rôles du realm)
-  - compte APP_USER / APP_PASSWORD avec les deux rôles
+  - compte APP_USER avec les deux rôles. Son mot de passe n'est JAMAIS modifié par ce script : il se gère
+    dans la console Keycloak. Si le compte n'existe pas, il n'est créé que si APP_PASSWORD est fourni.
   - attribut utilisateur numeroClient (exigé par commande-service pour passer commande) :
     déclaré dans le profil utilisateur, copié dans les jetons des clients du front,
     renseigné sur le compte (APP_NUMERO_CLIENT, défaut CLI-00001) s'il ne l'est pas déjà
-Usage : APP_USER=... APP_PASSWORD=... python3 keycloak-setup.py <realm-export.json>
+Usage : APP_USER=... [APP_PASSWORD=...] python3 keycloak-setup.py <realm-export.json>
 """
 import json
 import os
@@ -96,7 +97,7 @@ def client_uuid(token, client_id):
 
 def main():
     export_file = sys.argv[1]
-    user, password = os.environ["APP_USER"], os.environ["APP_PASSWORD"]
+    user, password = os.environ["APP_USER"], os.environ.get("APP_PASSWORD", "")
     token = admin_token()
 
     # 1. Realm
@@ -200,23 +201,22 @@ def main():
                        "id.token.claim": "true", "userinfo.token.claim": "true"}})
         print(f"  + mapper {NUMERO_CLIENT_ATTR} sur {cid}" if status == 201 else f"  ✘ mapper sur {cid} : HTTP {status}")
 
-    # 5. Compte de connexion
-    status, _ = call("POST", f"/admin/realms/{REALM}/users", token, {
-        "username": user, "email": user, "firstName": "Admin", "lastName": "Local",
-        "enabled": True, "emailVerified": True,
-        "credentials": [{"type": "password", "value": password, "temporary": False}]})
-    created = status == 201
-    print(f"  + compte {user}" if created else f"  = compte {user}")
+    # 5. Compte de connexion : rôles assurés ; mot de passe jamais modifié (il se gère dans la console Keycloak)
     _, users = call("GET", f"/admin/realms/{REALM}/users?username={urllib.parse.quote(user)}&exact=true", token)
+    if not users:
+        if not password:
+            print(f"  ! compte {user} absent : créez-le dans la console Keycloak (realm {REALM}),"
+                  f" ou relancez avec APP_PASSWORD=… pour le créer avec ce mot de passe")
+            return
+        status, _ = call("POST", f"/admin/realms/{REALM}/users", token, {
+            "username": user, "email": user, "firstName": "Admin", "lastName": "Local",
+            "enabled": True, "emailVerified": True,
+            "credentials": [{"type": "password", "value": password, "temporary": False}]})
+        print(f"  + compte {user} (mot de passe fourni par APP_PASSWORD)" if status == 201 else f"  ✘ compte {user} : HTTP {status}")
+        _, users = call("GET", f"/admin/realms/{REALM}/users?username={urllib.parse.quote(user)}&exact=true", token)
+    else:
+        print(f"  = compte {user} (mot de passe inchangé)")
     user_id = users[0]["id"]
-    # Mot de passe réaligné sur la valeur connue (APP_PASSWORD ou .app-credentials) ; jamais remplacé
-    # par un mot de passe tiré au hasard sur un compte existant (KC_RESET_PASSWORD=0)
-    if not created and os.environ.get("KC_RESET_PASSWORD", "1") == "1":
-        status, _ = call("PUT", f"/admin/realms/{REALM}/users/{user_id}/reset-password", token,
-                         {"type": "password", "value": password, "temporary": False})
-        print("  ✓ mot de passe à jour" if status == 204 else f"  ✘ mot de passe : HTTP {status}")
-    elif not created:
-        print("  = mot de passe inchangé (défini depuis une autre machine)")
     status, _ = call("POST", f"/admin/realms/{REALM}/users/{user_id}/role-mappings/realm", token,
                      [realm_roles[r] for r in ROLES])
     print("  ✓ rôles CLIENT + ADMIN attribués (realm)" if status == 204 else f"  ✘ rôles du compte : HTTP {status}")
