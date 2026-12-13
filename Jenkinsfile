@@ -321,6 +321,24 @@ pipeline {
             }
         }
 
+        stage('Bases de données') {
+            // Avant les services : secrets applicatifs, Postgres et bases des services (script/deploy-bases.sh).
+            // Un service qui passe sur une nouvelle base la trouve prête ; sans changement, rien ne redémarre.
+            agent { label 'wsl' }
+            when {
+                allOf {
+                    expression { params.DEPLOY }
+                    environment name: 'NIGHTLY', value: 'false'
+                    expression { env.BUILD_IMAGES?.trim() }
+                }
+            }
+            steps {
+                withCredentials([file(credentialsId: 'k3s-kubeconfig', variable: 'KUBECONFIG')]) {
+                    sh 'bash script/deploy-bases.sh'
+                }
+            }
+        }
+
         stage('Pipelines des services') {
             // Un job dédié par service modifié (ci/jobs/<image>.Jenkinsfile, créé par ci/create-jobs.py) :
             // build, tests, analyses, image, SonarQube, push et déploiement de ce seul service, sur le même
