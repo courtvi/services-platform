@@ -14,7 +14,7 @@ class DevisResponseTest {
     @Test
     void devisResponseContientSesVersions() {
         VersionDevisResponse v1 = new VersionDevisResponse(10L, 1, StatutVersion.BROUILLON, null, null, null,
-                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of());
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of());
         LocalDateTime date = LocalDateTime.of(2026, 11, 18, 22, 0);
 
         DevisResponse response = new DevisResponse(1L, "DEV-2026-00001", 7L, date, List.of(v1));

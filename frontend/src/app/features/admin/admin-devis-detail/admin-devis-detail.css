@@ -13,7 +13,6 @@
 .ajout .prix { width: 150px; }
 .ajout .tva { width: 110px; }
 .modes { display: flex; flex-wrap: wrap; gap: 6px; }
-.etiquette { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #F6ECEF; color: #5C1530; vertical-align: middle; }
 .btn-icone { width: 40px; height: 40px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--discret); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .btn-icone:hover { background: #FBE7E4; color: #A12A1C; }
 .totaux { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; padding: 18px 20px; border-top: 1px solid var(--bordure); background: #FDFBFA; border-radius: 0 0 14px 14px; }
@@ -57,3 +56,5 @@ legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 10px; }
 }
 .modes .filtre { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; border: 1px solid #DCD2CD; background: #fff; color: #2A1A1F; font-weight: 500; }
 .modes .filtre.actif { background: #2A1A1F; border-color: #2A1A1F; color: #fff; font-weight: 600; }
+.qte { width: 72px; min-height: 36px; padding: 0 8px; text-align: right; font: inherit; border: 1px solid #DCD2CD; border-radius: 8px; background: #fff; }
+.sous-titre { margin: 0; padding: 14px 20px 6px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #6B5B60; border-top: 1px solid #EDE6E2; }

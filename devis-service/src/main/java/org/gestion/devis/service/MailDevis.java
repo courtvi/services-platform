@@ -3,6 +3,7 @@ package org.gestion.devis.service;
 import jakarta.mail.internet.MimeMessage;
 import org.gestion.devis.dto.DevisResponse;
 import org.gestion.devis.dto.LigneDevisResponse;
+import org.gestion.devis.dto.LigneServiceResponse;
 import org.gestion.devis.dto.VersionDevisResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -26,6 +27,8 @@ import java.util.Locale;
 public class MailDevis {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final String GAUCHE = "left";
+    private static final String DROITE = "right";
 
     private final JavaMailSender mailSender;
     private final String expediteur;
@@ -60,13 +63,12 @@ public class MailDevis {
     static String corps(String nomClient, DevisResponse devis, VersionDevisResponse version) {
         StringBuilder lignes = new StringBuilder();
         for (LigneDevisResponse l : version.lignes()) {
-            lignes.append("<tr>")
-                    .append(cellule(texte(l.name()), "left"))
-                    .append(cellule(String.valueOf(l.quantite()), "right"))
-                    .append(cellule(euros(l.prixUnitaireHT()), "right"))
-                    .append(cellule(pourcent(l.tauxTVA()), "right"))
-                    .append(cellule(euros(l.totalLigneHT()), "right"))
-                    .append("</tr>");
+            lignes.append(ligne(l.name(), l.quantite(), l.prixUnitaireHT(), l.tauxTVA(), l.totalLigneHT()));
+        }
+        if (version.services() != null) {
+            for (LigneServiceResponse s : version.services()) {
+                lignes.append(ligne(s.libelle(), s.quantite(), s.prixUnitaireHT(), s.tauxTVA(), s.totalLigneHT()));
+            }
         }
         String commentaire = version.commentaire() == null || version.commentaire().isBlank() ? ""
                 : "<p style=\"margin:24px 0 0;padding:14px 16px;background:#FBF8F5;border-radius:10px;white-space:pre-line\">"
@@ -81,8 +83,8 @@ public class MailDevis {
                 + ", valable jusqu'au <strong>" + date(version.dateValidite()) + "</strong>.</p>"
                 + "<table style=\"width:100%;border-collapse:collapse;font-size:14px\">"
                 + "<thead><tr style=\"background:#FBF8F5;color:#6B5B60\">"
-                + entete("Produit", "left") + entete("Qté", "right") + entete("PU HT", "right")
-                + entete("TVA", "right") + entete("Total HT", "right")
+                + entete("Désignation", GAUCHE) + entete("Qté", DROITE) + entete("PU HT", DROITE)
+                + entete("TVA", DROITE) + entete("Total HT", DROITE)
                 + "</tr></thead><tbody>" + lignes + "</tbody></table>"
                 + "<table style=\"margin:20px 0 0 auto;font-size:14px\">"
                 + total("Total HT", euros(version.totalHT()), false)
@@ -93,6 +95,16 @@ public class MailDevis {
                 + "<p style=\"margin:24px 0 0;color:#6B5B60;font-size:13px\">Devis émis le " + date(version.dateEmission())
                 + ". Pour l'accepter ou nous poser une question, répondez simplement à cet e-mail.</p>"
                 + "</div></div></body></html>";
+    }
+
+    private static String ligne(String designation, Integer quantite, BigDecimal prixHT, BigDecimal tva, BigDecimal totalHT) {
+        return "<tr>"
+                + cellule(texte(designation), GAUCHE)
+                + cellule(String.valueOf(quantite), DROITE)
+                + cellule(euros(prixHT), DROITE)
+                + cellule(pourcent(tva), DROITE)
+                + cellule(euros(totalHT), DROITE)
+                + "</tr>";
     }
 
     private static String entete(String libelle, String alignement) {
@@ -116,7 +128,8 @@ public class MailDevis {
     static String euros(BigDecimal montant) {
         if (montant == null) return "—";
         NumberFormat f = NumberFormat.getCurrencyInstance(Locale.FRANCE);
-        return f.format(montant).replace(' ', ' ').replace(' ', ' ');
+        // espaces insécables (fines et normales) du format français → espace simple, lisible dans tous les clients mail
+        return f.format(montant).replace('\u202F', ' ').replace('\u00A0', ' ');
     }
 
     private static String pourcent(BigDecimal taux) {

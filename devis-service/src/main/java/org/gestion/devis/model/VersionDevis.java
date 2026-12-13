@@ -30,6 +30,10 @@ public class VersionDevis {
     @Transient
     private List<LigneDevis> lignes = new ArrayList<>();
 
+    /** Pas de colonne : les prestations sont dans la table ligne_service et chargées à part. */
+    @Transient
+    private List<LigneService> services = new ArrayList<>();
+
     public record Totaux(BigDecimal ht, BigDecimal tva, BigDecimal ttc) {
     }
 
@@ -62,6 +66,7 @@ public class VersionDevis {
         v.statut = StatutVersion.BROUILLON;
         v.commentaire = precedente.commentaire;
         precedente.lignes.forEach(l -> v.lignes.add(l.copie()));
+        precedente.services.forEach(s -> v.services.add(s.copie()));
         return v;
     }
 
@@ -76,9 +81,14 @@ public class VersionDevis {
         lignes.add(ligne);
     }
 
+    public void ajouterService(LigneService service) {
+        verifierModifiable();
+        services.add(service);
+    }
+
     public void envoyer(int joursValidite, String commentaire) {
         verifierModifiable();
-        if (lignes.isEmpty()) throw new IllegalStateException("Impossible d'envoyer un devis sans ligne");
+        if (lignes.isEmpty() && services.isEmpty()) throw new IllegalStateException("Impossible d'envoyer un devis sans ligne");
         if (joursValidite <= 0) throw new IllegalArgumentException("La validité doit être d'au moins 1 jour");
 
         this.dateEmission = LocalDate.now();
@@ -117,6 +127,10 @@ public class VersionDevis {
             ht = ht.add(ligne.getTotalLigneHT());
             tva = tva.add(ligne.getMontantTVA());
         }
+        for (LigneService service : services) {
+            ht = ht.add(service.getTotalLigneHT());
+            tva = tva.add(service.getMontantTVA());
+        }
         return new Totaux(ht, tva, ht.add(tva));
     }
 
@@ -152,4 +166,7 @@ public class VersionDevis {
 
     public List<LigneDevis> getLignes() { return lignes; }
     public void setLignes(List<LigneDevis> lignes) { this.lignes = new ArrayList<>(lignes); }
+
+    public List<LigneService> getServices() { return services; }
+    public void setServices(List<LigneService> services) { this.services = new ArrayList<>(services); }
 }

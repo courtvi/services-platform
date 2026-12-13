@@ -27,8 +27,8 @@
     </div>
     <div class="actions">
       @if (modifiable()) {
-      <button type="button" class="btn btn-primaire" (click)="ouvrirEnvoi()" [disabled]="actionEnCours() || v.lignes.length === 0"
-              [title]="v.lignes.length === 0 ? 'Ajoutez au moins une ligne avant l\'envoi' : ''">Envoyer au client</button>
+      <button type="button" class="btn btn-primaire" (click)="ouvrirEnvoi()" [disabled]="actionEnCours() || nbLignes(v) === 0"
+              [title]="nbLignes(v) === 0 ? 'Ajoutez au moins une ligne avant l\'envoi' : ''">Envoyer au client</button>
       }
       @if (estCourante() && peutNouvelleVersion()) {
       <button type="button" class="btn" (click)="nouvelleVersion()" [disabled]="actionEnCours()">Nouvelle version</button>
@@ -109,9 +109,10 @@
           }
         </div>
 
-        @if (v.lignes.length === 0) {
-        <div class="vide">Aucune ligne. Ajoutez un produit du catalogue pour commencer.</div>
-        } @else {
+        @if (nbLignes(v) === 0) {
+        <div class="vide">Aucune ligne. Ajoutez un produit du catalogue ou un service pour commencer.</div>
+        }
+        @if (v.lignes.length > 0) {
         <div class="table-wrapper">
           <table>
             <thead>
@@ -127,11 +128,17 @@
             <tbody>
               @for (l of v.lignes; track l.id) {
               <tr>
-                <th scope="row" style="font-weight: 500">
-                  {{ libelleLigne(l.produitId, l.name) }}
-                  @if (l.produitId == null) { <span class="etiquette">service</span> }
-                </th>
-                <td class="num">{{ l.quantite }}</td>
+                <th scope="row" style="font-weight: 500">{{ libelleLigne(l.produitId, l.name) }}</th>
+                <td class="num">
+                  @if (modifiable()) {
+                  <input type="number" class="qte" min="1" step="1" [value]="l.quantite" [disabled]="actionEnCours()"
+                         [attr.aria-label]="'Quantité de ' + libelleLigne(l.produitId, l.name)"
+                         (change)="modifierQuantite('produit', l.id, l.quantite, $any($event.target))"
+                         (keydown.enter)="$any($event.target).blur()">
+                  } @else {
+                  {{ l.quantite }}
+                  }
+                </td>
                 <td class="num">{{ l.prixUnitaireHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
                 <td class="num discret">{{ l.tauxTVA | number: '1.0-2' : 'fr' }} %</td>
                 <td class="num"><strong>{{ l.totalLigneHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
@@ -139,6 +146,52 @@
                 <td class="num">
                   <button type="button" class="btn-icone" (click)="supprimerLigne(l.id)" [disabled]="actionEnCours()"
                           [attr.aria-label]="'Supprimer la ligne ' + libelleLigne(l.produitId, l.name)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                  </button>
+                </td>
+                }
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        }
+
+        @if (v.services.length) {
+        <h3 class="sous-titre">Services</h3>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                <th scope="col" class="num">Qté</th>
+                <th scope="col" class="num">PU HT</th>
+                <th scope="col" class="num">TVA</th>
+                <th scope="col" class="num">Total HT</th>
+                @if (modifiable()) { <th scope="col"><span class="sr-only">Supprimer</span></th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of v.services; track s.id) {
+              <tr>
+                <th scope="row" style="font-weight: 500">{{ s.libelle }}</th>
+                <td class="num">
+                  @if (modifiable()) {
+                  <input type="number" class="qte" min="1" step="1" [value]="s.quantite" [disabled]="actionEnCours()"
+                         [attr.aria-label]="'Quantité de ' + s.libelle"
+                         (change)="modifierQuantite('service', s.id, s.quantite, $any($event.target))"
+                         (keydown.enter)="$any($event.target).blur()">
+                  } @else {
+                  {{ s.quantite }}
+                  }
+                </td>
+                <td class="num">{{ s.prixUnitaireHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
+                <td class="num discret">{{ s.tauxTVA | number: '1.0-2' : 'fr' }} %</td>
+                <td class="num"><strong>{{ s.totalLigneHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
+                @if (modifiable()) {
+                <td class="num">
+                  <button type="button" class="btn-icone" (click)="supprimerService(s.id)" [disabled]="actionEnCours()"
+                          [attr.aria-label]="'Supprimer le service ' + s.libelle">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
                   </button>
                 </td>
@@ -231,7 +284,7 @@
         </div>
         <div class="dialogue-corps">
           <div class="recap">
-            <div><div class="lib">Lignes</div><div class="val">{{ v.lignes.length }}</div></div>
+            <div><div class="lib">Lignes</div><div class="val">{{ nbLignes(v) }}</div></div>
             <div><div class="lib">Total HT</div><div class="val">{{ t.ht | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</div></div>
             <div><div class="lib">Total TTC</div><div class="val" style="color: #7A1F3D; font-weight: 700">{{ t.ttc | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</div></div>
           </div>

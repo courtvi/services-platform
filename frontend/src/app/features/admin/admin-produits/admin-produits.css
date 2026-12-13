@@ -1,0 +1,16 @@
+/* Catalogue des produits (styles communs : ../admin-devis.css). */
+.formulaire { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.formulaire form { display: flex; flex-direction: column; gap: 14px; }
+.grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.grille .large { grid-column: span 2; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.barre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--bordure); }
+.recherche input { width: 280px; }
+.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.actions-ligne { white-space: nowrap; }
+.actions-ligne .btn + .btn { margin-left: 6px; }
+.petit-btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
+.confirmation { margin-right: 8px; color: #A12A1C; font-weight: 600; }
+tr.selection th, tr.selection td { background: var(--accent-clair); }
+.pied { padding: 12px 20px 16px; }
+@media (max-width: 640px) { .grille .large { grid-column: auto; } .recherche input { width: 100%; } }

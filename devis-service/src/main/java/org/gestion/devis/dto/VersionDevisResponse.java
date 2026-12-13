@@ -16,6 +16,7 @@ public record VersionDevisResponse(
         BigDecimal totalHT,
         BigDecimal totalTVA,
         BigDecimal totalTTC,
-        List<LigneDevisResponse> lignes
+        List<LigneDevisResponse> lignes,
+        List<LigneServiceResponse> services
 ) {
 }

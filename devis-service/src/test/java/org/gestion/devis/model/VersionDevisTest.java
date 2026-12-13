@@ -125,4 +125,40 @@ class VersionDevisTest {
 
         assertEquals(StatutVersion.REFUSEE, v.getStatut());
     }
+
+    @Test
+    void services_comptesDansLesTotauxEtCopiesDansLaVersionSuivante() {
+        VersionDevis v1 = brouillonAvecDeuxLignes();
+        v1.ajouterService(LigneService.creer("Pose", 2, new BigDecimal("50.00"), new BigDecimal("20.00")));   // HT 100, TVA 20
+
+        VersionDevis.Totaux totaux = v1.calculerTotaux();
+        assertMontant("147.00", totaux.ht());
+        assertMontant("26.94", totaux.tva());
+
+        v1.envoyer(30, null);
+        VersionDevis v2 = VersionDevis.suivante(v1);
+        assertEquals(1, v2.getServices().size());
+        assertEquals("Pose", v2.getServices().get(0).getLibelle());
+        assertNull(v2.getServices().get(0).getId());
+    }
+
+    @Test
+    void envoyer_accepteUnDevisAvecSeulementDesServices() {
+        VersionDevis v = VersionDevis.premiere(5L);
+        v.ajouterService(LigneService.creer("Livraison", 1, new BigDecimal("15.00"), new BigDecimal("20.00")));
+
+        v.envoyer(15, null);
+
+        assertEquals(StatutVersion.ENVOYEE, v.getStatut());
+        assertMontant("18.00", v.getTotalTTC());
+    }
+
+    @Test
+    void versionEnvoyee_refuseUnNouveauService() {
+        VersionDevis v = brouillonAvecDeuxLignes();
+        v.envoyer(30, null);
+        LigneService pose = LigneService.creer("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+
+        assertThrows(IllegalStateException.class, () -> v.ajouterService(pose));
+    }
 }

@@ -65,6 +65,12 @@ export const routes: Routes = [
         ]
       },
       {
+        path: 'produits',
+        loadComponent: () =>
+          import('./features/admin/admin-produits/admin-produits')
+            .then(m => m.AdminProduits)
+      },
+      {
         path: 'boutiques',
         children: [
           {

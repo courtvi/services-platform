@@ -5,12 +5,16 @@ import org.gestion.devis.dto.DevisResponse;
 import org.gestion.devis.dto.EnvoiRequest;
 import org.gestion.devis.dto.LigneDevisRequest;
 import org.gestion.devis.dto.LigneDevisResponse;
+import org.gestion.devis.dto.LigneServiceResponse;
+import org.gestion.devis.dto.ServiceRequest;
 import org.gestion.devis.dto.VersionDevisResponse;
 import org.gestion.devis.model.Devis;
 import org.gestion.devis.model.LigneDevis;
+import org.gestion.devis.model.LigneService;
 import org.gestion.devis.model.VersionDevis;
 import org.gestion.devis.repository.DevisRepository;
 import org.gestion.devis.repository.LigneDevisRepository;
+import org.gestion.devis.repository.LigneServiceRepository;
 import org.gestion.devis.repository.VersionDevisRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +24,7 @@ import reactor.core.publisher.Mono;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Orchestration : charge les versions et les lignes, applique les règles du modèle, enregistre.
@@ -34,15 +39,18 @@ public class DevisService {
     private final DevisRepository devisRepository;
     private final VersionDevisRepository versionRepository;
     private final LigneDevisRepository ligneRepository;
+    private final LigneServiceRepository serviceRepository;
     private final ProduitClient produitClient;
 
     public DevisService(DevisRepository devisRepository,
                         VersionDevisRepository versionRepository,
                         LigneDevisRepository ligneRepository,
+                        LigneServiceRepository serviceRepository,
                         ProduitClient produitClient) {
         this.devisRepository = devisRepository;
         this.versionRepository = versionRepository;
         this.ligneRepository = ligneRepository;
+        this.serviceRepository = serviceRepository;
         this.produitClient = produitClient;
     }
 
@@ -85,31 +93,24 @@ public class DevisService {
                             .flatMap(saved -> Flux.fromIterable(suivante.getLignes())
                                     .doOnNext(ligne -> ligne.setVersionId(saved.getId()))
                                     .concatMap(ligneRepository::save)
+                                    .thenMany(Flux.fromIterable(suivante.getServices()))
+                                    .doOnNext(service -> service.setVersionId(saved.getId()))
+                                    .concatMap(serviceRepository::save)
                                     .then(Mono.defer(() -> detail(devisId))));
                 });
     }
 
-    /**
-     * Ajoute une ligne à la version brouillon : un produit du catalogue (prix, nom et TVA lus dans
-     * produit-service), ou un service saisi à la main (produitId absent : désignation, prix HT et TVA fournis).
-     */
+    /** Ajoute un produit du catalogue : prix, nom et TVA lus dans produit-service au moment de l'ajout. */
     @Transactional
     public Mono<DevisResponse> ajouterLigne(Long devisId, LigneDevisRequest request) {
-        if (request == null) {
-            return Mono.error(new IllegalArgumentException("Corps de requête manquant"));
-        }
-        if (!request.estSaisieManuelle() && (request.libelle() != null || request.prixUnitaireHT() != null)) {
-            return Mono.error(new IllegalArgumentException("Produit du catalogue : le prix et le nom ne se fixent pas à la main"));
+        if (request == null || request.produitId() == null) {
+            return Mono.error(new IllegalArgumentException("produitId obligatoire"));
         }
         return derniereVersion(devisId)
                 .flatMap(version -> {
                     version.verifierModifiable();
-                    Mono<LigneDevis> nouvelle = request.estSaisieManuelle()
-                            ? Mono.fromCallable(() -> LigneDevis.manuelle(request.libelle(), request.quantite(),
-                                    request.prixUnitaireHT(), request.tauxTVA()))
-                            : produitClient.getProduit(request.produitId())
-                                    .map(produit -> new LigneDevis(produit, request.quantite()));
-                    return nouvelle
+                    return produitClient.getProduit(request.produitId())
+                            .map(produit -> new LigneDevis(produit, request.quantite()))
                             .map(ligne -> {
                                 version.ajouterLigne(ligne);
                                 ligne.setVersionId(version.getId());
@@ -120,18 +121,53 @@ public class DevisService {
                 });
     }
 
-    /** Retire une ligne de la version brouillon. Vide si la ligne n'appartient pas à cette version. */
+    /** Ajoute une prestation saisie à la main (table ligne_service), sans lien avec le catalogue. */
     @Transactional
-    public Mono<DevisResponse> supprimerLigne(Long devisId, Long ligneId) {
+    public Mono<DevisResponse> ajouterService(Long devisId, ServiceRequest request) {
+        if (request == null) {
+            return Mono.error(new IllegalArgumentException("Corps de requête manquant"));
+        }
         return derniereVersion(devisId)
                 .flatMap(version -> {
                     version.verifierModifiable();
-                    return Mono.justOrEmpty(version.getLignes().stream()
-                                    .filter(ligne -> ligne.getId().equals(ligneId))
-                                    .findFirst())
-                            .flatMap(ligne -> ligneRepository.delete(ligne)
-                                    .then(Mono.defer(() -> detail(devisId))));
+                    LigneService service = LigneService.creer(request.libelle(), request.quantite(),
+                            request.prixUnitaireHT(), request.tauxTVA());
+                    version.ajouterService(service);
+                    service.setVersionId(version.getId());
+                    return serviceRepository.save(service).then(Mono.defer(() -> detail(devisId)));
                 });
+    }
+
+    /** Retire un produit de la version brouillon. Vide si la ligne n'appartient pas à cette version. */
+    @Transactional
+    public Mono<DevisResponse> supprimerLigne(Long devisId, Long ligneId) {
+        return surElementBrouillon(devisId, VersionDevis::getLignes, LigneDevis::getId, ligneId,
+                ligneRepository::delete);
+    }
+
+    /** Change la quantité d'un produit de la version brouillon. */
+    @Transactional
+    public Mono<DevisResponse> modifierQuantite(Long devisId, Long ligneId, Integer quantite) {
+        return surElementBrouillon(devisId, VersionDevis::getLignes, LigneDevis::getId, ligneId, ligne -> {
+            ligne.changerQuantite(quantite);
+            return ligneRepository.save(ligne);
+        });
+    }
+
+    /** Retire une prestation de la version brouillon. */
+    @Transactional
+    public Mono<DevisResponse> supprimerService(Long devisId, Long serviceId) {
+        return surElementBrouillon(devisId, VersionDevis::getServices, LigneService::getId, serviceId,
+                serviceRepository::delete);
+    }
+
+    /** Change la quantité d'une prestation de la version brouillon. */
+    @Transactional
+    public Mono<DevisResponse> modifierQuantiteService(Long devisId, Long serviceId, Integer quantite) {
+        return surElementBrouillon(devisId, VersionDevis::getServices, LigneService::getId, serviceId, service -> {
+            service.changerQuantite(quantite);
+            return serviceRepository.save(service);
+        });
     }
 
     /** Envoie la version brouillon : fige les dates et les totaux. */
@@ -170,11 +206,33 @@ public class DevisService {
                 .flatMap(this::chargerLignes);
     }
 
+    /**
+     * Applique une action à une ligne (produit ou prestation) de la version brouillon, puis renvoie le devis.
+     * Vide si le devis n'existe pas ou si l'élément n'appartient pas à la dernière version.
+     */
+    private <T> Mono<DevisResponse> surElementBrouillon(Long devisId,
+                                                       Function<VersionDevis, List<T>> elements,
+                                                       Function<T, Long> identifiant,
+                                                       Long id,
+                                                       Function<T, Mono<?>> action) {
+        return derniereVersion(devisId)
+                .flatMap(version -> {
+                    version.verifierModifiable();
+                    return Mono.justOrEmpty(elements.apply(version).stream()
+                                    .filter(element -> id.equals(identifiant.apply(element)))
+                                    .findFirst())
+                            .flatMap(element -> action.apply(element)
+                                    .then(Mono.defer(() -> detail(devisId))));
+                });
+    }
+
     private Mono<VersionDevis> chargerLignes(VersionDevis version) {
         return ligneRepository.findByVersionId(version.getId())
                 .collectList()
-                .map(lignes -> {
-                    version.setLignes(lignes);
+                .zipWith(serviceRepository.findByVersionId(version.getId()).collectList())
+                .map(lignesEtServices -> {
+                    version.setLignes(lignesEtServices.getT1());
+                    version.setServices(lignesEtServices.getT2());
                     return version;
                 });
     }
@@ -208,6 +266,16 @@ public class DevisService {
                         ligne.getTotalLigneHT(),
                         ligne.getTotalLigneTTC()))
                 .toList();
+        List<LigneServiceResponse> services = version.getServices().stream()
+                .map(service -> new LigneServiceResponse(
+                        service.getId(),
+                        service.getLibelle(),
+                        service.getQuantite(),
+                        service.getPrixUnitaireHT(),
+                        service.getTauxTVA(),
+                        service.getTotalLigneHT(),
+                        service.getTotalLigneTTC()))
+                .toList();
         return new VersionDevisResponse(
                 version.getId(),
                 version.getNumeroVersion(),
@@ -218,6 +286,7 @@ public class DevisService {
                 totaux.ht(),
                 totaux.tva(),
                 totaux.ttc(),
-                lignes);
+                lignes,
+                services);
     }
 }

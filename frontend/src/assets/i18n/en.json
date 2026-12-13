@@ -5,7 +5,8 @@
     "admin": "Admin",
     "adminCommandes": "Bread orders",
     "adminBoutiques": "Shops",
-    "adminDevis": "Quotes"
+    "adminDevis": "Quotes",
+    "adminProduits": "Products"
   },
   "lang": {
     "fr": "Français",

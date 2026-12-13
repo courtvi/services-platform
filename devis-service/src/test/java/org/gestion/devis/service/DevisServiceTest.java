@@ -2,12 +2,15 @@ package org.gestion.devis.service;
 
 import org.gestion.devis.dto.DevisRequest;
 import org.gestion.devis.dto.LigneDevisRequest;
+import org.gestion.devis.dto.ServiceRequest;
 import org.gestion.devis.dto.ProduitInfo;
 import org.gestion.devis.model.LigneDevis;
+import org.gestion.devis.model.LigneService;
 import org.gestion.devis.model.StatutVersion;
 import org.gestion.devis.model.VersionDevis;
 import org.gestion.devis.repository.DevisRepository;
 import org.gestion.devis.repository.LigneDevisRepository;
+import org.gestion.devis.repository.LigneServiceRepository;
 import org.gestion.devis.repository.VersionDevisRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,7 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -35,6 +39,7 @@ class DevisServiceTest {
     @Mock DevisRepository devisRepository;
     @Mock VersionDevisRepository versionRepository;
     @Mock LigneDevisRepository ligneRepository;
+    @Mock LigneServiceRepository serviceRepository;
     @Mock ProduitClient produitClient;
 
     private DevisService devisService;
@@ -44,7 +49,8 @@ class DevisServiceTest {
 
     @BeforeEach
     void setUp() {
-        devisService = new DevisService(devisRepository, versionRepository, ligneRepository, produitClient);
+        devisService = new DevisService(devisRepository, versionRepository, ligneRepository, serviceRepository, produitClient);
+        lenient().when(serviceRepository.findByVersionId(any())).thenReturn(Flux.empty());
     }
 
     private static VersionDevis version(Long id, StatutVersion statut) {
@@ -128,29 +134,146 @@ class DevisServiceTest {
     }
 
     @Test
-    void ajouterLigne_serviceSaisiALaMain_sansAppelerLeCatalogue() {
+    void ajouterLigne_refuseSansProduit() {
+        StepVerifier.create(devisService.ajouterLigne(DEVIS_ID, new LigneDevisRequest(null, 1)))
+                .expectError(IllegalArgumentException.class)
+                .verify();
+    }
+
+    private void brouillonSansLigne() {
         when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
                 .thenReturn(Mono.just(version(1L, StatutVersion.BROUILLON)));
         when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.empty());
-        when(ligneRepository.save(any(LigneDevis.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
-
-        LigneDevisRequest manuelle = new LigneDevisRequest(null, 3, "Livraison", new BigDecimal("12.00"), new BigDecimal("20.00"));
-        StepVerifier.create(devisService.ajouterLigne(DEVIS_ID, manuelle)).verifyComplete();
-
-        ArgumentCaptor<LigneDevis> captor = ArgumentCaptor.forClass(LigneDevis.class);
-        verify(ligneRepository).save(captor.capture());
-        assertEquals(null, captor.getValue().getProduitId());
-        assertEquals("Livraison", captor.getValue().getName());
-        assertEquals(new BigDecimal("12.00"), captor.getValue().getPrixUnitaireHT());
-        verify(produitClient, never()).getProduit(any());
     }
 
     @Test
-    void ajouterLigne_refuseUnPrixImposeSurUnProduitDuCatalogue() {
-        LigneDevisRequest triche = new LigneDevisRequest(3L, 1, null, new BigDecimal("0.01"), null);
-        StepVerifier.create(devisService.ajouterLigne(DEVIS_ID, triche))
+    void ajouterService_enregistreLaPrestationSansCatalogue() {
+        brouillonSansLigne();
+        when(serviceRepository.save(any(LigneService.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
+
+        ServiceRequest pose = new ServiceRequest("Pose de carrelage", 3, new BigDecimal("500"), new BigDecimal("20"));
+        StepVerifier.create(devisService.ajouterService(DEVIS_ID, pose)).verifyComplete();
+
+        ArgumentCaptor<LigneService> captor = ArgumentCaptor.forClass(LigneService.class);
+        verify(serviceRepository).save(captor.capture());
+        assertEquals(1L, captor.getValue().getVersionId());
+        assertEquals("Pose de carrelage", captor.getValue().getLibelle());
+        assertEquals(new BigDecimal("500.00"), captor.getValue().getPrixUnitaireHT());
+        verify(produitClient, never()).getProduit(any());
+        verify(ligneRepository, never()).save(any());
+    }
+
+    @Test
+    void ajouterService_refuseSurUneVersionEnvoyee() {
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.ENVOYEE)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.empty());
+
+        ServiceRequest pose = new ServiceRequest("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+        StepVerifier.create(devisService.ajouterService(DEVIS_ID, pose))
+                .expectError(IllegalStateException.class)
+                .verify();
+        verify(serviceRepository, never()).save(any());
+    }
+
+    @Test
+    void ajouterService_refuseSansCorps() {
+        StepVerifier.create(devisService.ajouterService(DEVIS_ID, null))
                 .expectError(IllegalArgumentException.class)
                 .verify();
+    }
+
+    private LigneService pose() {
+        LigneService service = LigneService.creer("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+        service.setId(20L);
+        service.setVersionId(1L);
+        return service;
+    }
+
+    @Test
+    void modifierQuantiteService_etSupprimerService() {
+        LigneService service = pose();
+        brouillonSansLigne();
+        when(serviceRepository.findByVersionId(1L)).thenReturn(Flux.just(service));
+        when(serviceRepository.save(any(LigneService.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(serviceRepository.delete(service)).thenReturn(Mono.empty());
+        when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
+
+        StepVerifier.create(devisService.modifierQuantiteService(DEVIS_ID, 20L, 4)).verifyComplete();
+        assertEquals(4, service.getQuantite());
+
+        StepVerifier.create(devisService.supprimerService(DEVIS_ID, 20L)).verifyComplete();
+        verify(serviceRepository).delete(service);
+    }
+
+    @Test
+    void supprimerLigne_retireLeProduit() {
+        LigneDevis ligne = ligneMiel(1L);
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.BROUILLON)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.just(ligne));
+        when(ligneRepository.delete(ligne)).thenReturn(Mono.empty());
+        when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
+
+        StepVerifier.create(devisService.supprimerLigne(DEVIS_ID, 10L)).verifyComplete();
+        verify(ligneRepository).delete(ligne);
+    }
+
+    private LigneDevis ligneMiel(Long versionId) {
+        LigneDevis ligne = new LigneDevis(miel, 2);
+        ligne.setId(10L);
+        ligne.setVersionId(versionId);
+        return ligne;
+    }
+
+    @Test
+    void modifierQuantite_changeLaQuantiteSansToucherAuPrix() {
+        LigneDevis ligne = ligneMiel(1L);
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.BROUILLON)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.just(ligne));
+        when(ligneRepository.save(any(LigneDevis.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
+
+        StepVerifier.create(devisService.modifierQuantite(DEVIS_ID, 10L, 5)).verifyComplete();
+
+        assertEquals(5, ligne.getQuantite());
+        assertEquals(new BigDecimal("8.50"), ligne.getPrixUnitaireHT());
+        verify(ligneRepository).save(ligne);
+    }
+
+    @Test
+    void modifierQuantite_refuseSurUneVersionEnvoyee() {
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.ENVOYEE)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.just(ligneMiel(1L)));
+
+        StepVerifier.create(devisService.modifierQuantite(DEVIS_ID, 10L, 5))
+                .expectError(IllegalStateException.class)
+                .verify();
+        verify(ligneRepository, never()).save(any());
+    }
+
+    @Test
+    void modifierQuantite_refuseUneQuantiteNulle() {
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.BROUILLON)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.just(ligneMiel(1L)));
+
+        StepVerifier.create(devisService.modifierQuantite(DEVIS_ID, 10L, 0))
+                .expectError(IllegalArgumentException.class)
+                .verify();
+        verify(ligneRepository, never()).save(any());
+    }
+
+    @Test
+    void modifierQuantite_videSiLigneInconnue() {
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.BROUILLON)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.just(ligneMiel(1L)));
+
+        StepVerifier.create(devisService.modifierQuantite(DEVIS_ID, 99L, 5)).verifyComplete();
+        verify(ligneRepository, never()).save(any());
     }
 }

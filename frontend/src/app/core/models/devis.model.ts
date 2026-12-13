@@ -5,7 +5,7 @@ export type StatutVersion = 'BROUILLON' | 'ENVOYEE' | 'ACCEPTEE' | 'REFUSEE' | '
 
 export interface LigneDevis {
   id: number;
-  produitId: number | null;      // null : service saisi à la main
+  produitId: number;
   name: string;              // copié du produit au moment de l'ajout
   quantite: number;
   prixUnitaireHT: number;
@@ -24,7 +24,19 @@ export interface VersionDevis {
   totalHT: number | null;        // figés à l'envoi, null en brouillon
   totalTVA: number | null;
   totalTTC: number | null;
-  lignes: LigneDevis[];
+  lignes: LigneDevis[];       // produits du catalogue
+  services: LigneService[];   // prestations saisies à la main (table dédiée)
+}
+
+/** Prestation saisie à la main (pose, livraison…) : indépendante du catalogue. */
+export interface LigneService {
+  id: number;
+  libelle: string;
+  quantite: number;
+  prixUnitaireHT: number;
+  tauxTVA: number;
+  totalLigneHT: number;
+  totalLigneTTC: number;
 }
 
 export interface Devis {
@@ -39,13 +51,18 @@ export interface DevisRequest {
   clientId: number;
 }
 
-/** Ligne du catalogue (produitId) ou service saisi à la main (produitId null + libellé, prix HT, TVA). */
+/** Produit du catalogue : prix, nom et TVA sont lus par devis-service dans produit-service. */
 export interface LigneDevisRequest {
-  produitId: number | null;
+  produitId: number;
   quantite: number;
-  libelle?: string;
-  prixUnitaireHT?: number;
-  tauxTVA?: number;
+}
+
+/** Prestation saisie à la main. */
+export interface ServiceRequest {
+  libelle: string;
+  quantite: number;
+  prixUnitaireHT: number;
+  tauxTVA: number;
 }
 
 export interface EnvoiRequest {

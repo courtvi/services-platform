@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import {
-  Client, ClientRequest, Devis, DevisRequest, EnvoiRequest, LigneDevisRequest, ProduitCatalogue, StatutVersion, VersionDevis
+  Client, ClientRequest, Devis, DevisRequest, EnvoiRequest, LigneDevisRequest, ProduitCatalogue, ServiceRequest, StatutVersion, VersionDevis
 } from '../models/devis.model';
 import { environment } from '../../environments/environment';
 
@@ -29,8 +29,24 @@ export class DevisService {
     return this.http.post<Devis>(`${this.apiUrl}/${id}/lignes`, request);
   }
 
+  modifierQuantite(id: number, ligneId: number, quantite: number): Observable<Devis> {
+    return this.http.patch<Devis>(`${this.apiUrl}/${id}/lignes/${ligneId}`, { quantite });
+  }
+
   supprimerLigne(id: number, ligneId: number): Observable<Devis> {
     return this.http.delete<Devis>(`${this.apiUrl}/${id}/lignes/${ligneId}`);
+  }
+
+  ajouterService(id: number, request: ServiceRequest): Observable<Devis> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/services`, request);
+  }
+
+  modifierQuantiteService(id: number, serviceId: number, quantite: number): Observable<Devis> {
+    return this.http.patch<Devis>(`${this.apiUrl}/${id}/services/${serviceId}`, { quantite });
+  }
+
+  supprimerService(id: number, serviceId: number): Observable<Devis> {
+    return this.http.delete<Devis>(`${this.apiUrl}/${id}/services/${serviceId}`);
   }
 
   /** Envoie la version brouillon ; « email » : résultat de l'e-mail au client (en-tête X-Devis-Email). */
@@ -101,13 +117,19 @@ export function joursRestants(v: VersionDevis, jour: string = aujourdhui()): num
   return Math.round(ms / 86_400_000);
 }
 
-/** Totaux : figés à l'envoi ; en brouillon, recalculés à partir des lignes (provisoires). */
+/** Nombre de lignes d'une version : produits et prestations. */
+export function nbLignes(v: VersionDevis): number {
+  return v.lignes.length + (v.services?.length ?? 0);
+}
+
+/** Totaux : figés à l'envoi ; en brouillon, recalculés à partir des produits et prestations (provisoires). */
 export function totaux(v: VersionDevis): { ht: number; tva: number; ttc: number; provisoire: boolean } {
   if (v.totalTTC != null && v.totalHT != null && v.totalTVA != null) {
     return { ht: v.totalHT, tva: v.totalTVA, ttc: v.totalTTC, provisoire: false };
   }
-  const ht = v.lignes.reduce((s, l) => s + l.totalLigneHT, 0);
-  const ttc = v.lignes.reduce((s, l) => s + l.totalLigneTTC, 0);
+  const elements = [...v.lignes, ...(v.services ?? [])];
+  const ht = elements.reduce((s, l) => s + l.totalLigneHT, 0);
+  const ttc = elements.reduce((s, l) => s + l.totalLigneTTC, 0);
   return { ht, tva: ttc - ht, ttc, provisoire: true };
 }
 

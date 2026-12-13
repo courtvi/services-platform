@@ -1,11 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Devis, VersionDevis } from '../models/devis.model';
-import { aujourdhui, joursRestants, messageEmail, messageErreur, nomClient, statutAffiche, totaux, versionCourante } from './devis.service';
+import { aujourdhui, joursRestants, messageEmail, messageErreur, nbLignes, nomClient, statutAffiche, totaux, versionCourante } from './devis.service';
 
 function version(partiel: Partial<VersionDevis>): VersionDevis {
   return {
     id: 1, numeroVersion: 1, statut: 'BROUILLON', dateEmission: null, dateValidite: null, commentaire: null,
-    totalHT: null, totalTVA: null, totalTTC: null, lignes: [], ...partiel
+    totalHT: null, totalTVA: null, totalTTC: null, lignes: [], services: [], ...partiel
   };
 }
 
@@ -68,5 +68,12 @@ describe('règles d\'affichage des devis', () => {
     expect(messageEmail('client-sans-email').ok).toBe(false);
     expect(messageEmail('echec').texte).toContain('n\'a pas pu partir');
     expect(messageEmail(null).ok).toBe(false);
+  });
+
+  it('compte les services dans les totaux provisoires et le nombre de lignes', () => {
+    const service = { id: 9, libelle: 'Pose', quantite: 1, prixUnitaireHT: 100, tauxTVA: 20, totalLigneHT: 100, totalLigneTTC: 120 };
+    const v = version({ lignes: [ligne(10, 12)], services: [service] });
+    expect(totaux(v)).toEqual({ ht: 110, tva: 22, ttc: 132, provisoire: true });
+    expect(nbLignes(v)).toBe(2);
   });
 });

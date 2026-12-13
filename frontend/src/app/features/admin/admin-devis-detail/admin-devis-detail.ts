@@ -6,7 +6,7 @@ import { forkJoin, Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { Client, Devis, ProduitCatalogue, VersionDevis } from '../../../core/models/devis.model';
 import {
-  DevisService, LIBELLES_STATUT, aujourdhui, joursRestants, messageEmail, messageErreur, nomClient, statutAffiche, totaux, versionCourante
+  DevisService, LIBELLES_STATUT, aujourdhui, joursRestants, messageEmail, messageErreur, nbLignes, nomClient, statutAffiche, totaux, versionCourante
 } from '../../../core/services/devis.service';
 
 @Component({
@@ -22,6 +22,7 @@ export class AdminDevisDetail implements OnInit {
   readonly libelles = LIBELLES_STATUT;
   readonly dureesProposees = [15, 30, 60];
   readonly tauxTVA = [20, 10, 5.5, 2.1, 0];
+  readonly nbLignes = nbLignes;
 
   loading = signal(true);
   error = signal<string | null>(null);
@@ -108,8 +109,8 @@ export class AdminDevisDetail implements OnInit {
     });
   }
 
-  libelleLigne(produitId: number | null, nom: string): string {
-    return produitId == null ? nom : (this.libelles_produits().get(produitId) ?? nom);
+  libelleLigne(produitId: number, nom: string): string {
+    return this.libelles_produits().get(produitId) ?? nom;
   }
 
   ligneValide(): boolean {
@@ -125,12 +126,15 @@ export class AdminDevisDetail implements OnInit {
 
   ajouterLigne(): void {
     if (!this.ligneValide()) return;
+    const id = this.devis()!.id;
     const quantite = Math.floor(Number(this.quantite()));
-    const requete = this.modeLigne() === 'catalogue'
-      ? { produitId: this.produitChoisi(), quantite }
-      : { produitId: null, quantite, libelle: this.libelleManuel().trim(),
-          prixUnitaireHT: Number(this.prixManuel()), tauxTVA: Number(this.tvaManuelle()) };
-    this.executer(this.devisService.ajouterLigne(this.devis()!.id, requete), () => {
+    const action = this.modeLigne() === 'catalogue'
+      ? this.devisService.ajouterLigne(id, { produitId: this.produitChoisi()!, quantite })
+      : this.devisService.ajouterService(id, {
+          libelle: this.libelleManuel().trim(), quantite,
+          prixUnitaireHT: Number(this.prixManuel()), tauxTVA: Number(this.tvaManuelle())
+        });
+    this.executer(action, () => {
       this.produitChoisi.set(null);
       this.quantite.set(1);
       this.libelleManuel.set('');
@@ -138,8 +142,29 @@ export class AdminDevisDetail implements OnInit {
     });
   }
 
+  /**
+   * Quantité saisie dans un tableau (produits ou services) : enregistrée dès que le champ change ;
+   * une valeur invalide est annulée.
+   */
+  modifierQuantite(type: 'produit' | 'service', id: number, actuelle: number, champ: HTMLInputElement): void {
+    const quantite = Math.floor(Number(champ.value));
+    if (!(quantite > 0)) {
+      champ.value = String(actuelle);
+      return;
+    }
+    if (quantite === actuelle) return;
+    const devisId = this.devis()!.id;
+    this.executer(type === 'produit'
+      ? this.devisService.modifierQuantite(devisId, id, quantite)
+      : this.devisService.modifierQuantiteService(devisId, id, quantite));
+  }
+
   supprimerLigne(ligneId: number): void {
     this.executer(this.devisService.supprimerLigne(this.devis()!.id, ligneId));
+  }
+
+  supprimerService(serviceId: number): void {
+    this.executer(this.devisService.supprimerService(this.devis()!.id, serviceId));
   }
 
   ouvrirEnvoi(): void {

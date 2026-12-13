@@ -1,0 +1,111 @@
+<div class="page">
+  <div class="entete">
+    <div>
+      <h1>Produits</h1>
+      <p class="sous-titre">Catalogue utilisé par les boutiques et les devis.</p>
+    </div>
+    <button type="button" class="btn btn-primaire" (click)="ouvrirCreation()" [disabled]="actionEnCours()">+ Nouveau produit</button>
+  </div>
+
+  @if (error()) {
+  <div class="alerte" role="alert">{{ error() }}</div>
+  }
+  @if (info()) {
+  <div class="succes" role="status">{{ info() }}</div>
+  }
+
+  @if (formulaireOuvert()) {
+  <section class="carte formulaire" aria-labelledby="form-titre">
+    <h2 id="form-titre">{{ enEdition() ? 'Modifier le produit' : 'Nouveau produit' }}</h2>
+    <form (ngSubmit)="enregistrer()">
+      <div class="grille">
+        <label>
+          Code
+          <input name="code" required maxlength="255" autocomplete="off" placeholder="ex. miel_acacia"
+                 [ngModel]="code()" (ngModelChange)="code.set($event)">
+        </label>
+        <label class="large">
+          Libellé affiché
+          <input name="description" maxlength="1000" autocomplete="off" placeholder="ex. Miel d'acacia - pot 500 g"
+                 [ngModel]="description()" (ngModelChange)="description.set($event)">
+        </label>
+        <label>
+          Prix unitaire HT (€)
+          <input type="number" name="prix" min="0" step="0.01" required [ngModel]="prix()" (ngModelChange)="prix.set($event)">
+        </label>
+        <label>
+          TVA
+          <select name="tva" [ngModel]="tva()" (ngModelChange)="tva.set($event)">
+            @for (t of tauxTVA; track t) { <option [ngValue]="t">{{ t | number: '1.0-1' : 'fr' }} %</option> }
+          </select>
+        </label>
+      </div>
+      @if (prix() !== null && prix()! >= 0) {
+      <p class="aide">Prix TTC : <strong>{{ ttc({ price: prix()!, tauxTVA: tva() }) | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong>.
+        Un changement de prix ne modifie pas les devis déjà rédigés : le prix y est copié à l'ajout.</p>
+      }
+      <div class="actions">
+        <button type="submit" class="btn btn-primaire" [disabled]="actionEnCours() || !formulaireValide()">
+          {{ enEdition() ? 'Enregistrer' : 'Ajouter au catalogue' }}
+        </button>
+        <button type="button" class="btn" (click)="fermerFormulaire()" [disabled]="actionEnCours()">Annuler</button>
+      </div>
+    </form>
+  </section>
+  }
+
+  <section class="carte" aria-label="Catalogue">
+    <div class="barre">
+      <label class="recherche">
+        <span class="sr-only">Rechercher un produit</span>
+        <input type="search" placeholder="Rechercher un produit…" [ngModel]="recherche()" (ngModelChange)="recherche.set($event)">
+      </label>
+      <span class="discret">{{ produitsAffiches().length }} produit(s)</span>
+    </div>
+
+    @if (chargement()) {
+    <div class="vide">Chargement du catalogue…</div>
+    } @else if (produitsAffiches().length === 0) {
+    <div class="vide">{{ recherche() ? 'Aucun produit ne correspond.' : 'Catalogue vide : ajoutez un premier produit.' }}</div>
+    } @else {
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Produit</th>
+            <th scope="col">Code</th>
+            <th scope="col" class="num">Prix HT</th>
+            <th scope="col" class="num">TVA</th>
+            <th scope="col" class="num">Prix TTC</th>
+            <th scope="col" class="num"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of produitsAffiches(); track p.id) {
+          <tr [class.selection]="enEdition()?.id === p.id">
+            <th scope="row" style="font-weight: 500">{{ libelle(p) }}</th>
+            <td class="discret code">{{ p.name }}</td>
+            <td class="num">{{ p.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
+            <td class="num discret">{{ p.tauxTVA | number: '1.0-2' : 'fr' }} %</td>
+            <td class="num"><strong>{{ ttc(p) | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
+            <td class="num actions-ligne">
+              @if (aSupprimer() === p.id) {
+              <span class="confirmation">Supprimer ce produit ?</span>
+              <button type="button" class="btn btn-danger petit-btn" (click)="supprimer(p)" [disabled]="actionEnCours()">Supprimer</button>
+              <button type="button" class="btn petit-btn" (click)="aSupprimer.set(null)" [disabled]="actionEnCours()">Annuler</button>
+              } @else {
+              <button type="button" class="btn btn-secondaire petit-btn" (click)="ouvrirEdition(p)" [disabled]="actionEnCours()"
+                      [attr.aria-label]="'Modifier ' + libelle(p)">Modifier</button>
+              <button type="button" class="btn btn-danger petit-btn" (click)="demanderSuppression(p)" [disabled]="actionEnCours()"
+                      [attr.aria-label]="'Supprimer ' + libelle(p)">Supprimer</button>
+              }
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="aide pied">Supprimer un produit le retire aussi des boutiques. Les devis et commandes existants gardent leur copie du nom et du prix.</p>
+    }
+  </section>
+</div>
