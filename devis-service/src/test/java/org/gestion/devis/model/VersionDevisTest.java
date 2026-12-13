@@ -129,7 +129,7 @@ class VersionDevisTest {
     @Test
     void services_comptesDansLesTotauxEtCopiesDansLaVersionSuivante() {
         VersionDevis v1 = brouillonAvecDeuxLignes();
-        v1.ajouterService(LigneService.creer("Pose", 2, new BigDecimal("50.00"), new BigDecimal("20.00")));   // HT 100, TVA 20
+        v1.ajouterService(LigneService.creer("Pose", new BigDecimal("100.00"), new BigDecimal("20.00")));   // HT 100, TVA 20
 
         VersionDevis.Totaux totaux = v1.calculerTotaux();
         assertMontant("147.00", totaux.ht());
@@ -145,7 +145,7 @@ class VersionDevisTest {
     @Test
     void envoyer_accepteUnDevisAvecSeulementDesServices() {
         VersionDevis v = VersionDevis.premiere(5L);
-        v.ajouterService(LigneService.creer("Livraison", 1, new BigDecimal("15.00"), new BigDecimal("20.00")));
+        v.ajouterService(LigneService.creer("Livraison", new BigDecimal("15.00"), new BigDecimal("20.00")));
 
         v.envoyer(15, null);
 
@@ -157,7 +157,7 @@ class VersionDevisTest {
     void versionEnvoyee_refuseUnNouveauService() {
         VersionDevis v = brouillonAvecDeuxLignes();
         v.envoyer(30, null);
-        LigneService pose = LigneService.creer("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+        LigneService pose = LigneService.creer("Pose", BigDecimal.TEN, BigDecimal.ZERO);
 
         assertThrows(IllegalStateException.class, () -> v.ajouterService(pose));
     }

@@ -19,12 +19,20 @@ public class ProduitMapper {
                 produit.getName(),
                 produit.getDescription(),
                 produit.getPrice(),
-                produit.getTauxTVA());
+                produit.getTauxTVA(),
+                produit.getCatalogue());
     }
 
     /** Nouveau produit : l'id reste null, la base le génère. */
     public Produit toEntity(ProduitRequest request) {
-        return new Produit(null, request.name(), request.description(), request.price(), request.tauxTVA());
+        Produit produit = new Produit(null, request.name(), request.description(), request.price(), request.tauxTVA());
+        produit.setCatalogue(catalogue(request.catalogue()));
+        return produit;
+    }
+
+    /** Catalogue normalisé : espaces retirés, vide → sans catalogue. */
+    static String catalogue(String valeur) {
+        return valeur == null || valeur.isBlank() ? null : valeur.trim();
     }
 
     /** Recopie la requête sur un produit existant (l'id n'est pas touché). */
@@ -33,6 +41,7 @@ public class ProduitMapper {
         produit.setDescription(request.description());
         produit.setPrice(request.price());
         produit.setTauxTVA(request.tauxTVA());
+        produit.setCatalogue(catalogue(request.catalogue()));
     }
 
     /** Composition produit + fiche boutique, avec le prix TTC calculé. */

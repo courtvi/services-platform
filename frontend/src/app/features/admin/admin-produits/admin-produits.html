@@ -34,6 +34,14 @@
           <input type="number" name="prix" min="0" step="0.01" required [ngModel]="prix()" (ngModelChange)="prix.set($event)">
         </label>
         <label>
+          Catalogue
+          <input name="catalogue" maxlength="50" autocomplete="off" list="catalogues-existants" placeholder="ex. Miel"
+                 [ngModel]="catalogue()" (ngModelChange)="catalogue.set($event)">
+          <datalist id="catalogues-existants">
+            @for (c of catalogues(); track c) { <option [value]="c"></option> }
+          </datalist>
+        </label>
+        <label>
           TVA
           <select name="tva" [ngModel]="tva()" (ngModelChange)="tva.set($event)">
             @for (t of tauxTVA; track t) { <option [ngValue]="t">{{ t | number: '1.0-1' : 'fr' }} %</option> }
@@ -55,12 +63,23 @@
   }
 
   <section class="carte" aria-label="Catalogue">
+    <div class="tags" role="group" aria-label="Filtrer par catalogue">
+      @for (t of tags(); track t.cle) {
+      <button type="button" class="tag" [class.actif]="filtreCatalogue() === t.cle" [attr.aria-pressed]="filtreCatalogue() === t.cle"
+              (click)="choisirCatalogue(t.cle)">{{ t.libelle }} <span class="nb">{{ t.nombre }}</span></button>
+      }
+    </div>
     <div class="barre">
       <label class="recherche">
         <span class="sr-only">Rechercher un produit</span>
-        <input type="search" placeholder="Rechercher un produit…" [ngModel]="recherche()" (ngModelChange)="recherche.set($event)">
+        <input type="search" placeholder="Rechercher un produit…" [ngModel]="recherche()" (ngModelChange)="rechercher($event)">
       </label>
-      <span class="discret">{{ produitsAffiches().length }} produit(s)</span>
+      <label class="taille">
+        Par page
+        <select name="taille" [ngModel]="taillePage()" (ngModelChange)="changerTaillePage($event)">
+          @for (t of taillesPage; track t) { <option [ngValue]="t">{{ t === 0 ? 'Tout' : t }}</option> }
+        </select>
+      </label>
     </div>
 
     @if (chargement()) {
@@ -74,6 +93,7 @@
           <tr>
             <th scope="col">Produit</th>
             <th scope="col">Code</th>
+            <th scope="col">Catalogue</th>
             <th scope="col" class="num">Prix HT</th>
             <th scope="col" class="num">TVA</th>
             <th scope="col" class="num">Prix TTC</th>
@@ -81,10 +101,11 @@
           </tr>
         </thead>
         <tbody>
-          @for (p of produitsAffiches(); track p.id) {
+          @for (p of pagination().elements; track p.id) {
           <tr [class.selection]="enEdition()?.id === p.id">
             <th scope="row" style="font-weight: 500">{{ libelle(p) }}</th>
             <td class="discret code">{{ p.name }}</td>
+            <td>@if (p.catalogue) { <span class="badge">{{ p.catalogue }}</span> } @else { <span class="discret">—</span> }</td>
             <td class="num">{{ p.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
             <td class="num discret">{{ p.tauxTVA | number: '1.0-2' : 'fr' }} %</td>
             <td class="num"><strong>{{ ttc(p) | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
@@ -104,6 +125,17 @@
           }
         </tbody>
       </table>
+    </div>
+    <div class="pagination">
+      <span class="discret">
+        {{ produitsAffiches().length }} produit(s)@if (pagination().pages > 1) { · page {{ pagination().page }} / {{ pagination().pages }} }
+      </span>
+      @if (pagination().pages > 1) {
+      <div class="pages">
+        <button type="button" class="btn petit-btn" (click)="page.set(pagination().page - 1)" [disabled]="pagination().page === 1">← Précédente</button>
+        <button type="button" class="btn petit-btn" (click)="page.set(pagination().page + 1)" [disabled]="pagination().page === pagination().pages">Suivante →</button>
+      </div>
+      }
     </div>
     <p class="aide pied">Supprimer un produit le retire aussi des boutiques. Les devis et commandes existants gardent leur copie du nom et du prix.</p>
     }

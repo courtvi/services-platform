@@ -31,6 +31,16 @@ spec:
           labelSelector:
             matchLabels:
               app: product-service
+      # Attend que sa base soit joignable (au premier déploiement, postgres-services démarre en même temps)
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.37.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          command: [ 'sh', '-c', 'until nc -z postgres-services.lorrconnect.svc.cluster.local 5432; do echo waiting for postgres-services; sleep 5; done' ]
       containers:
         - name: product-service
           image: product-service:mtls
@@ -41,6 +51,18 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
+            # Base Postgres du service (k8s/postgres-services) : compte et base créés par le déploiement
+            - name: PRODUIT_DB_URL
+              value: "r2dbc:postgresql://postgres-services.lorrconnect.svc.cluster.local:5432/produitdb"
+            - name: PRODUIT_DB_USER
+              value: produit
+            - name: PRODUIT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: produit-db-secret
+                  key: DB_PASSWORD
+            - name: SQL_INIT_PLATFORM          # data-postgresql.sql : numérotation des produits créés par l'API
+              value: postgresql
             # OpenTelemetry : l'agent est dans l'image, activé ici ; export vers le collecteur (k8s/observability/otel-collector.yml)
             - name: JAVA_TOOL_OPTIONS
               value: "-javaagent:/otel/grafana-opentelemetry-java.jar"

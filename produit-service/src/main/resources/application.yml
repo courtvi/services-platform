@@ -14,6 +14,8 @@ spring:
     init:
       mode: always                # crée les tables au démarrage (IF NOT EXISTS)
       schema-locations: classpath:schema.sql
+      # data-<plateforme>.sql puis data.sql : h2 par défaut (tests, local), postgresql en service (SQL_INIT_PLATFORM)
+      platform: ${SQL_INIT_PLATFORM:h2}
 
   security:
     oauth2:

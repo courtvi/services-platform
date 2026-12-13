@@ -36,8 +36,8 @@ class MailDevisTest {
         return new VersionDevisResponse(10L, numero, StatutVersion.ENVOYEE,
                 LocalDate.of(2026, Month.DECEMBER, 12), LocalDate.of(2027, Month.JANUARY, 11), commentaire,
                 new BigDecimal("5.83"), new BigDecimal("1.17"), new BigDecimal("7.00"), List.of(ligne),
-                List.of(new LigneServiceResponse(2L, "Livraison & pose", 1, new BigDecimal("15.00"),
-                        new BigDecimal("20.00"), new BigDecimal("15.00"), new BigDecimal("18.00"))));
+                List.of(new LigneServiceResponse(2L, "Livraison & pose", new BigDecimal("15.00"),
+                        new BigDecimal("20.00"), new BigDecimal("18.00"))));
     }
 
     private static DevisResponse devis(VersionDevisResponse v) {
@@ -55,6 +55,7 @@ class MailDevisTest {
         assertTrue(html.contains(MailDevis.euros(new BigDecimal("7.00"))));
         assertTrue(html.contains("20 %"));
         assertTrue(html.contains("Livraison &amp; pose"), "les prestations figurent dans le tableau");
+        assertTrue(html.contains("forfait"), "une prestation n'a ni quantité ni prix unitaire");
         assertFalse(html.contains("version 1"));
     }
 

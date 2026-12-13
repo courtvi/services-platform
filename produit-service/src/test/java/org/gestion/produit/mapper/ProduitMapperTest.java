@@ -67,4 +67,16 @@ class ProduitMapperTest {
         assertEquals(false, mapper.toProduitBoutique(produit, fiche).rupture());
         assertEquals(new BigDecimal("9.50"), mapper.toProduitBoutique(produit, fiche).prix());
     }
+
+    @Test
+    void catalogue_normaliseEtRecopie() {
+        ProduitRequest avecCatalogue = new ProduitRequest("miel", "miel de fleurs",
+                new BigDecimal("8.50"), new BigDecimal("5.50"), "  Miel  ");
+        Produit produit = mapper.toEntity(avecCatalogue);
+        assertEquals("Miel", produit.getCatalogue());
+        assertEquals("Miel", mapper.toResponse(produit).catalogue());
+
+        mapper.updateEntity(new ProduitRequest("miel", null, BigDecimal.ONE, BigDecimal.ONE, " "), produit);
+        assertNull(produit.getCatalogue(), "un catalogue vide retire le produit de son catalogue");
+    }
 }

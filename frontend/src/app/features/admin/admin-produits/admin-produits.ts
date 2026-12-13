@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { ProduitCatalogue } from '../../../core/models/devis.model';
 import { messageErreur } from '../../../core/services/devis.service';
-import { libelleProduit, prixTTC, ProduitAdminService } from '../../../core/services/produit-admin.service';
+import {
+  dansCatalogue, libelleProduit, paginer, prixTTC, ProduitAdminService, SANS_CATALOGUE, tagsCatalogues, TOUS
+} from '../../../core/services/produit-admin.service';
 
 /** Back-office du catalogue : créer, modifier et supprimer les produits de produit-service. */
 @Component({
@@ -19,6 +21,7 @@ export class AdminProduits implements OnInit {
   readonly tauxTVA = [20, 10, 5.5, 2.1, 0];
   readonly libelle = libelleProduit;
   readonly ttc = prixTTC;
+  readonly taillesPage = [10, 25, 50, 0];   // 0 = tout afficher
 
   produits = signal<ProduitCatalogue[]>([]);
   chargement = signal(true);
@@ -26,6 +29,9 @@ export class AdminProduits implements OnInit {
   error = signal<string | null>(null);
   info = signal<string | null>(null);
   recherche = signal('');
+  filtreCatalogue = signal<string>(TOUS);
+  taillePage = signal(10);
+  page = signal(1);
 
   // Formulaire (création si enEdition() === null, sinon modification de ce produit)
   formulaireOuvert = signal(false);
@@ -34,16 +40,41 @@ export class AdminProduits implements OnInit {
   description = signal('');
   prix = signal<number | null>(null);
   tva = signal(20);
+  catalogue = signal('');
 
   /** Produit dont la suppression attend confirmation. */
   aSupprimer = signal<number | null>(null);
 
+  /** Tags de catalogue (comptés sur tout le catalogue, sans tenir compte de la recherche). */
+  tags = computed(() => tagsCatalogues(this.produits()));
+  /** Noms des catalogues existants, proposés dans le formulaire. */
+  catalogues = computed(() => this.tags().filter((t) => t.cle !== TOUS && t.cle !== SANS_CATALOGUE).map((t) => t.libelle));
+
   produitsAffiches = computed(() => {
     const terme = this.recherche().trim().toLowerCase();
+    const filtre = this.filtreCatalogue();
     return [...this.produits()]
-      .filter((p) => !terme || `${p.name} ${p.description ?? ''}`.toLowerCase().includes(terme))
+      .filter((p) => dansCatalogue(p, filtre))
+      .filter((p) => !terme || `${p.name} ${p.description ?? ''} ${p.catalogue ?? ''}`.toLowerCase().includes(terme))
       .sort((a, b) => libelleProduit(a).localeCompare(libelleProduit(b), 'fr'));
   });
+
+  pagination = computed(() => paginer(this.produitsAffiches(), this.page(), this.taillePage()));
+
+  choisirCatalogue(cle: string): void {
+    this.filtreCatalogue.set(cle);
+    this.page.set(1);
+  }
+
+  rechercher(terme: string): void {
+    this.recherche.set(terme);
+    this.page.set(1);
+  }
+
+  changerTaillePage(taille: number): void {
+    this.taillePage.set(Number(taille));
+    this.page.set(1);
+  }
 
   ngOnInit(): void {
     this.charger();
@@ -63,6 +94,9 @@ export class AdminProduits implements OnInit {
     this.description.set('');
     this.prix.set(null);
     this.tva.set(20);
+    // nouveau produit rangé par défaut dans le catalogue affiché
+    const filtre = this.filtreCatalogue();
+    this.catalogue.set(filtre === TOUS || filtre === SANS_CATALOGUE ? '' : filtre);
     this.ouvrirFormulaire();
   }
 
@@ -72,6 +106,7 @@ export class AdminProduits implements OnInit {
     this.description.set(p.description ?? '');
     this.prix.set(p.price);
     this.tva.set(Number(p.tauxTVA));
+    this.catalogue.set(p.catalogue ?? '');
     this.ouvrirFormulaire();
   }
 
@@ -98,7 +133,8 @@ export class AdminProduits implements OnInit {
       name: this.code().trim(),
       description: this.description().trim() || null,
       price: Number(this.prix()),
-      tauxTVA: Number(this.tva())
+      tauxTVA: Number(this.tva()),
+      catalogue: this.catalogue().trim() || null
     };
     const edite = this.enEdition();
     this.executer(

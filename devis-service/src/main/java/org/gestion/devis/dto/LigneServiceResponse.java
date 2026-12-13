@@ -2,13 +2,12 @@ package org.gestion.devis.dto;
 
 import java.math.BigDecimal;
 
+/** Prestation forfaitaire (sans quantité). */
 public record LigneServiceResponse(
         Long id,
         String libelle,
-        Integer quantite,
-        BigDecimal prixUnitaireHT,
+        BigDecimal montantHT,
         BigDecimal tauxTVA,
-        BigDecimal totalLigneHT,
-        BigDecimal totalLigneTTC
+        BigDecimal montantTTC
 ) {
 }

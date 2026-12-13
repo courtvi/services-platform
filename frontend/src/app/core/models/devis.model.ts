@@ -28,15 +28,13 @@ export interface VersionDevis {
   services?: LigneService[];  // prestations saisies à la main (table dédiée) ; absent si devis-service est plus ancien que le front
 }
 
-/** Prestation saisie à la main (pose, livraison…) : indépendante du catalogue. */
+/** Prestation forfaitaire saisie à la main (pose, livraison…) : sans quantité, indépendante du catalogue. */
 export interface LigneService {
   id: number;
   libelle: string;
-  quantite: number;
-  prixUnitaireHT: number;
+  montantHT: number;
   tauxTVA: number;
-  totalLigneHT: number;
-  totalLigneTTC: number;
+  montantTTC: number;
 }
 
 export interface Devis {
@@ -57,11 +55,10 @@ export interface LigneDevisRequest {
   quantite: number;
 }
 
-/** Prestation saisie à la main. */
+/** Prestation forfaitaire saisie à la main. */
 export interface ServiceRequest {
   libelle: string;
-  quantite: number;
-  prixUnitaireHT: number;
+  montantHT: number;
   tauxTVA: number;
 }
 
@@ -96,4 +93,5 @@ export interface ProduitCatalogue {
   description: string | null;
   price: number;
   tauxTVA: number;
+  catalogue?: string | null;   // regroupement du back-office (Miel, Vin, Boulangerie…)
 }

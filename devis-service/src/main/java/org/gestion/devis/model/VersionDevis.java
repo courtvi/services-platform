@@ -128,7 +128,7 @@ public class VersionDevis {
             tva = tva.add(ligne.getMontantTVA());
         }
         for (LigneService service : services) {
-            ht = ht.add(service.getTotalLigneHT());
+            ht = ht.add(service.getMontantHT());
             tva = tva.add(service.getMontantTVA());
         }
         return new Totaux(ht, tva, ht.add(tva));

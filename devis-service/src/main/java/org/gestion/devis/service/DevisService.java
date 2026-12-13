@@ -131,8 +131,7 @@ public class DevisService {
         return derniereVersion(devisId)
                 .flatMap(version -> {
                     version.verifierModifiable();
-                    LigneService service = LigneService.creer(request.libelle(), request.quantite(),
-                            request.prixUnitaireHT(), request.tauxTVA());
+                    LigneService service = LigneService.creer(request.libelle(), request.montantHT(), request.tauxTVA());
                     version.ajouterService(service);
                     service.setVersionId(version.getId());
                     return serviceRepository.save(service).then(Mono.defer(() -> detail(devisId)));
@@ -160,15 +159,6 @@ public class DevisService {
     public Mono<DevisResponse> supprimerService(Long devisId, Long serviceId) {
         return surElementBrouillon(devisId, VersionDevis::getServices, LigneService::getId, serviceId,
                 serviceRepository::delete);
-    }
-
-    /** Change la quantité d'une prestation de la version brouillon. */
-    @Transactional
-    public Mono<DevisResponse> modifierQuantiteService(Long devisId, Long serviceId, Integer quantite) {
-        return surElementBrouillon(devisId, VersionDevis::getServices, LigneService::getId, serviceId, service -> {
-            service.changerQuantite(quantite);
-            return serviceRepository.save(service);
-        });
     }
 
     /** Envoie la version brouillon : fige les dates et les totaux. */
@@ -271,11 +261,9 @@ public class DevisService {
                 .map(service -> new LigneServiceResponse(
                         service.getId(),
                         service.getLibelle(),
-                        service.getQuantite(),
-                        service.getPrixUnitaireHT(),
+                        service.getMontantHT(),
                         service.getTauxTVA(),
-                        service.getTotalLigneHT(),
-                        service.getTotalLigneTTC()))
+                        service.getMontantTTC()))
                 .toList();
         return new VersionDevisResponse(
                 version.getId(),

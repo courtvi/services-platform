@@ -12,6 +12,8 @@ public class Produit {
     private String description;
     private BigDecimal price;
     private BigDecimal tauxTVA;
+    /** Regroupement libre (Miel, Vin, Boulangerie…) pour filtrer le back-office ; null = sans catalogue. */
+    private String catalogue;
 
     public Produit() {}
 
@@ -38,9 +40,12 @@ public class Produit {
     public BigDecimal getTauxTVA() { return tauxTVA; }
     public void setTauxTVA(BigDecimal tauxTVA) { this.tauxTVA = tauxTVA; }
 
+    public String getCatalogue() { return catalogue; }
+    public void setCatalogue(String catalogue) { this.catalogue = catalogue; }
+
     @Override
     public String toString() {
         return "Produit [id=" + id + ", name=" + name + ", description=" + description
-                + ", price=" + price + ", tauxTVA=" + tauxTVA + "]";
+                + ", price=" + price + ", tauxTVA=" + tauxTVA + ", catalogue=" + catalogue + "]";
     }
 }

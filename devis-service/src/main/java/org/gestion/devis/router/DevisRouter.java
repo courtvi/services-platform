@@ -24,7 +24,6 @@ public class DevisRouter {
                         .PATCH("/{id}/lignes/{ligneId}", handler::modifierQuantite)
                         .DELETE("/{id}/lignes/{ligneId}", handler::supprimerLigne)
                         .POST("/{id}/services", handler::ajouterService)
-                        .PATCH("/{id}/services/{serviceId}", handler::modifierQuantiteService)
                         .DELETE("/{id}/services/{serviceId}", handler::supprimerService)
                         .POST("/{id}/envoyer", handler::envoyer)
                         .POST("/{id}/accepter", handler::accepter)

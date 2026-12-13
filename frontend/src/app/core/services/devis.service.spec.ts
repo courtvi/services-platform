@@ -71,9 +71,15 @@ describe('règles d\'affichage des devis', () => {
   });
 
   it('compte les services dans les totaux provisoires et le nombre de lignes', () => {
-    const service = { id: 9, libelle: 'Pose', quantite: 1, prixUnitaireHT: 100, tauxTVA: 20, totalLigneHT: 100, totalLigneTTC: 120 };
+    const service = { id: 9, libelle: 'Pose', montantHT: 100, tauxTVA: 20, montantTTC: 120 };
     const v = version({ lignes: [ligne(10, 12)], services: [service] });
     expect(totaux(v)).toEqual({ ht: 110, tva: 22, ttc: 132, provisoire: true });
     expect(nbLignes(v)).toBe(2);
+  });
+
+  it('garde les totaux provisoires tant que la version est en brouillon', () => {
+    const v = version({ statut: 'BROUILLON', totalHT: 10, totalTVA: 2, totalTTC: 12, lignes: [ligne(10, 12)] });
+    expect(totaux(v).provisoire).toBe(true);
+    expect(totaux(version({ statut: 'ENVOYEE', totalHT: 10, totalTVA: 2, totalTTC: 12 })).provisoire).toBe(false);
   });
 });

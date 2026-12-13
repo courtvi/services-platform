@@ -145,7 +145,7 @@ class DevisHandlerTest {
 
     @Test
     void ajouterService_200() {
-        ServiceRequest pose = new ServiceRequest("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+        ServiceRequest pose = new ServiceRequest("Pose", BigDecimal.TEN, BigDecimal.ZERO);
         when(devisService.ajouterService(5L, pose)).thenReturn(Mono.just(devis));
         MockServerRequest requete = MockServerRequest.builder().pathVariable("id", "5").body(Mono.just(pose));
 
@@ -164,15 +164,9 @@ class DevisHandlerTest {
     }
 
     @Test
-    void modifierEtSupprimerService_200() {
-        when(devisService.modifierQuantiteService(5L, 20L, 2)).thenReturn(Mono.just(devis));
+    void supprimerService_200() {
         when(devisService.supprimerService(5L, 20L)).thenReturn(Mono.just(devis));
 
-        StepVerifier.create(handler.modifierQuantiteService(MockServerRequest.builder()
-                        .pathVariable("id", "5").pathVariable("serviceId", "20")
-                        .body(Mono.just(new QuantiteRequest(2)))))
-                .expectNextMatches(r -> r.statusCode().value() == 200)
-                .verifyComplete();
         StepVerifier.create(handler.supprimerService(MockServerRequest.builder()
                         .pathVariable("id", "5").pathVariable("serviceId", "20").build()))
                 .expectNextMatches(r -> r.statusCode().value() == 200)

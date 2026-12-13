@@ -15,6 +15,8 @@ public class ProduitService {
 
     private static final BigDecimal CENT = BigDecimal.valueOf(100);
 
+    private static final int CATALOGUE_MAX = 50;
+
     private final ProduitRepository produitRepository;
     private final ProduitMapper mapper;
 
@@ -74,6 +76,9 @@ public class ProduitService {
         }
         if (request.tauxTVA() == null || request.tauxTVA().signum() < 0 || request.tauxTVA().compareTo(CENT) > 0) {
             return Mono.error(new IllegalArgumentException("Taux de TVA obligatoire, entre 0 et 100"));
+        }
+        if (request.catalogue() != null && request.catalogue().trim().length() > CATALOGUE_MAX) {
+            return Mono.error(new IllegalArgumentException("Nom de catalogue trop long (50 caractères maximum)"));
         }
         return Mono.just(request);
     }

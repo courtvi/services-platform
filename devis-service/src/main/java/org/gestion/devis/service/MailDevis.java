@@ -63,11 +63,11 @@ public class MailDevis {
     static String corps(String nomClient, DevisResponse devis, VersionDevisResponse version) {
         StringBuilder lignes = new StringBuilder();
         for (LigneDevisResponse l : version.lignes()) {
-            lignes.append(ligne(l.name(), l.quantite(), l.prixUnitaireHT(), l.tauxTVA(), l.totalLigneHT()));
+            lignes.append(ligne(l.name(), String.valueOf(l.quantite()), euros(l.prixUnitaireHT()), l.tauxTVA(), l.totalLigneHT()));
         }
         if (version.services() != null) {
             for (LigneServiceResponse s : version.services()) {
-                lignes.append(ligne(s.libelle(), s.quantite(), s.prixUnitaireHT(), s.tauxTVA(), s.totalLigneHT()));
+                lignes.append(ligne(s.libelle(), "", "forfait", s.tauxTVA(), s.montantHT()));
             }
         }
         String commentaire = version.commentaire() == null || version.commentaire().isBlank() ? ""
@@ -97,11 +97,12 @@ public class MailDevis {
                 + "</div></div></body></html>";
     }
 
-    private static String ligne(String designation, Integer quantite, BigDecimal prixHT, BigDecimal tva, BigDecimal totalHT) {
+    /** Ligne du tableau de l'e-mail ; une prestation forfaitaire n'a ni quantité ni prix unitaire. */
+    private static String ligne(String designation, String quantite, String prixHT, BigDecimal tva, BigDecimal totalHT) {
         return "<tr>"
                 + cellule(texte(designation), GAUCHE)
-                + cellule(String.valueOf(quantite), DROITE)
-                + cellule(euros(prixHT), DROITE)
+                + cellule(quantite, DROITE)
+                + cellule(prixHT, DROITE)
                 + cellule(pourcent(tva), DROITE)
                 + cellule(euros(totalHT), DROITE)
                 + "</tr>";

@@ -152,14 +152,14 @@ class DevisServiceTest {
         when(serviceRepository.save(any(LigneService.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
 
-        ServiceRequest pose = new ServiceRequest("Pose de carrelage", 3, new BigDecimal("500"), new BigDecimal("20"));
+        ServiceRequest pose = new ServiceRequest("Pose de carrelage", new BigDecimal("500"), new BigDecimal("20"));
         StepVerifier.create(devisService.ajouterService(DEVIS_ID, pose)).verifyComplete();
 
         ArgumentCaptor<LigneService> captor = ArgumentCaptor.forClass(LigneService.class);
         verify(serviceRepository).save(captor.capture());
         assertEquals(1L, captor.getValue().getVersionId());
         assertEquals("Pose de carrelage", captor.getValue().getLibelle());
-        assertEquals(new BigDecimal("500.00"), captor.getValue().getPrixUnitaireHT());
+        assertEquals(new BigDecimal("500.00"), captor.getValue().getMontantHT());
         verify(produitClient, never()).getProduit(any());
         verify(ligneRepository, never()).save(any());
     }
@@ -170,7 +170,7 @@ class DevisServiceTest {
                 .thenReturn(Mono.just(version(1L, StatutVersion.ENVOYEE)));
         when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.empty());
 
-        ServiceRequest pose = new ServiceRequest("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+        ServiceRequest pose = new ServiceRequest("Pose", BigDecimal.TEN, BigDecimal.ZERO);
         StepVerifier.create(devisService.ajouterService(DEVIS_ID, pose))
                 .expectError(IllegalStateException.class)
                 .verify();
@@ -185,23 +185,19 @@ class DevisServiceTest {
     }
 
     private LigneService pose() {
-        LigneService service = LigneService.creer("Pose", 1, BigDecimal.TEN, BigDecimal.ZERO);
+        LigneService service = LigneService.creer("Pose", BigDecimal.TEN, BigDecimal.ZERO);
         service.setId(20L);
         service.setVersionId(1L);
         return service;
     }
 
     @Test
-    void modifierQuantiteService_etSupprimerService() {
+    void supprimerService() {
         LigneService service = pose();
         brouillonSansLigne();
         when(serviceRepository.findByVersionId(1L)).thenReturn(Flux.just(service));
-        when(serviceRepository.save(any(LigneService.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(serviceRepository.delete(service)).thenReturn(Mono.empty());
         when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
-
-        StepVerifier.create(devisService.modifierQuantiteService(DEVIS_ID, 20L, 4)).verifyComplete();
-        assertEquals(4, service.getQuantite());
 
         StepVerifier.create(devisService.supprimerService(DEVIS_ID, 20L)).verifyComplete();
         verify(serviceRepository).delete(service);

@@ -92,12 +92,6 @@ public class DevisHandler {
                 .flatMap(ids -> devisService.supprimerService(ids.getT1(), ids.getT2())));
     }
 
-    public Mono<ServerResponse> modifierQuantiteService(ServerRequest request) {
-        return repondre(lireIds(request, "serviceId")
-                .flatMap(ids -> lireQuantite(request)
-                        .flatMap(quantite -> devisService.modifierQuantiteService(ids.getT1(), ids.getT2(), quantite))));
-    }
-
     /**
      * Envoie la version brouillon, puis prévient le client par e-mail. L'envoi du devis est enregistré
      * même si l'e-mail échoue : le résultat de l'e-mail est donné dans l'en-tête X-Devis-Email.

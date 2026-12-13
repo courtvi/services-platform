@@ -114,8 +114,7 @@ export class AdminDevisDetail implements OnInit {
   }
 
   ligneValide(): boolean {
-    if (!(Number(this.quantite()) > 0)) return false;
-    if (this.modeLigne() === 'catalogue') return this.produitChoisi() !== null;
+    if (this.modeLigne() === 'catalogue') return this.produitChoisi() !== null && Number(this.quantite()) > 0;
     const prix = this.prixManuel();
     return !!this.libelleManuel().trim() && prix !== null && Number(prix) >= 0;
   }
@@ -131,8 +130,7 @@ export class AdminDevisDetail implements OnInit {
     const action = this.modeLigne() === 'catalogue'
       ? this.devisService.ajouterLigne(id, { produitId: this.produitChoisi()!, quantite })
       : this.devisService.ajouterService(id, {
-          libelle: this.libelleManuel().trim(), quantite,
-          prixUnitaireHT: Number(this.prixManuel()), tauxTVA: Number(this.tvaManuelle())
+          libelle: this.libelleManuel().trim(), montantHT: Number(this.prixManuel()), tauxTVA: Number(this.tvaManuelle())
         });
     this.executer(action, () => {
       this.produitChoisi.set(null);
@@ -142,21 +140,15 @@ export class AdminDevisDetail implements OnInit {
     });
   }
 
-  /**
-   * Quantité saisie dans un tableau (produits ou services) : enregistrée dès que le champ change ;
-   * une valeur invalide est annulée.
-   */
-  modifierQuantite(type: 'produit' | 'service', id: number, actuelle: number, champ: HTMLInputElement): void {
+  /** Quantité d'un produit saisie dans le tableau : enregistrée dès que le champ change ; une valeur invalide est annulée. */
+  modifierQuantite(id: number, actuelle: number, champ: HTMLInputElement): void {
     const quantite = Math.floor(Number(champ.value));
     if (!(quantite > 0)) {
       champ.value = String(actuelle);
       return;
     }
     if (quantite === actuelle) return;
-    const devisId = this.devis()!.id;
-    this.executer(type === 'produit'
-      ? this.devisService.modifierQuantite(devisId, id, quantite)
-      : this.devisService.modifierQuantiteService(devisId, id, quantite));
+    this.executer(this.devisService.modifierQuantite(this.devis()!.id, id, quantite));
   }
 
   supprimerLigne(ligneId: number): void {

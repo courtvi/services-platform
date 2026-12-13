@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS produit (
     name        VARCHAR(255)  NOT NULL,
     description VARCHAR(1000),
     price       DECIMAL(10,2) NOT NULL,
-    taux_tva    DECIMAL(5,2)  NOT NULL
+    taux_tva    DECIMAL(5,2)  NOT NULL,
+    catalogue   VARCHAR(50)              -- regroupement pour le back-office (Miel, Vin, Boulangerie…)
 );
 
 -- Fiche d'un produit dans une boutique (composition : le prix reste dans produit).
@@ -20,4 +21,9 @@ CREATE TABLE IF NOT EXISTS fiche_boutique (
     annee       VARCHAR(10),
     actif       BOOLEAN      NOT NULL DEFAULT TRUE,
     CONSTRAINT uk_fiche_boutique UNIQUE (boutique_id, produit_id)
+);
+
+-- Marqueur : présent une fois le catalogue initial inséré (data.sql ne le réinsère plus ensuite).
+CREATE TABLE IF NOT EXISTS catalogue_initialise (
+    id INTEGER PRIMARY KEY
 );

@@ -79,6 +79,10 @@
                 }
               </select>
             </label>
+            <label class="quantite">
+              Quantité
+              <input type="number" name="quantite" min="1" step="1" [ngModel]="quantite()" (ngModelChange)="quantite.set($event)">
+            </label>
             } @else {
             <label class="produit">
               Désignation du service
@@ -86,7 +90,7 @@
                      [ngModel]="libelleManuel()" (ngModelChange)="libelleManuel.set($event)">
             </label>
             <label class="prix">
-              Prix unitaire HT (€)
+              Montant HT (€)
               <input type="number" name="prix" min="0" step="0.01" [ngModel]="prixManuel()" (ngModelChange)="prixManuel.set($event)">
             </label>
             <label class="tva">
@@ -96,10 +100,6 @@
               </select>
             </label>
             }
-            <label class="quantite">
-              Quantité
-              <input type="number" name="quantite" min="1" step="1" [ngModel]="quantite()" (ngModelChange)="quantite.set($event)">
-            </label>
             <button type="submit" class="btn btn-secondaire" [disabled]="actionEnCours() || !ligneValide()">Ajouter la ligne</button>
           </form>
           } @else {
@@ -133,7 +133,7 @@
                   @if (modifiable()) {
                   <input type="number" class="qte" min="1" step="1" [value]="l.quantite" [disabled]="actionEnCours()"
                          [attr.aria-label]="'Quantité de ' + libelleLigne(l.produitId, l.name)"
-                         (change)="modifierQuantite('produit', l.id, l.quantite, $any($event.target))"
+                         (change)="modifierQuantite(l.id, l.quantite, $any($event.target))"
                          (keydown.enter)="$any($event.target).blur()">
                   } @else {
                   {{ l.quantite }}
@@ -158,16 +158,15 @@
         }
 
         @if (v.services?.length) {
-        <h3 class="sous-titre">Services</h3>
+        <h3 class="sous-titre">Services (forfaits)</h3>
         <div class="table-wrapper">
           <table>
             <thead>
               <tr>
                 <th scope="col">Service</th>
-                <th scope="col" class="num">Qté</th>
-                <th scope="col" class="num">PU HT</th>
+                <th scope="col" class="num">Montant HT</th>
                 <th scope="col" class="num">TVA</th>
-                <th scope="col" class="num">Total HT</th>
+                <th scope="col" class="num">Montant TTC</th>
                 @if (modifiable()) { <th scope="col"><span class="sr-only">Supprimer</span></th> }
               </tr>
             </thead>
@@ -175,19 +174,9 @@
               @for (s of v.services ?? []; track s.id) {
               <tr>
                 <th scope="row" style="font-weight: 500">{{ s.libelle }}</th>
-                <td class="num">
-                  @if (modifiable()) {
-                  <input type="number" class="qte" min="1" step="1" [value]="s.quantite" [disabled]="actionEnCours()"
-                         [attr.aria-label]="'Quantité de ' + s.libelle"
-                         (change)="modifierQuantite('service', s.id, s.quantite, $any($event.target))"
-                         (keydown.enter)="$any($event.target).blur()">
-                  } @else {
-                  {{ s.quantite }}
-                  }
-                </td>
-                <td class="num">{{ s.prixUnitaireHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
+                <td class="num"><strong>{{ s.montantHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
                 <td class="num discret">{{ s.tauxTVA | number: '1.0-2' : 'fr' }} %</td>
-                <td class="num"><strong>{{ s.totalLigneHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</strong></td>
+                <td class="num">{{ s.montantTTC | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
                 @if (modifiable()) {
                 <td class="num">
                   <button type="button" class="btn-icone" (click)="supprimerService(s.id)" [disabled]="actionEnCours()"

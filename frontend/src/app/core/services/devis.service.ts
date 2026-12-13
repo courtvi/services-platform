@@ -41,10 +41,6 @@ export class DevisService {
     return this.http.post<Devis>(`${this.apiUrl}/${id}/services`, request);
   }
 
-  modifierQuantiteService(id: number, serviceId: number, quantite: number): Observable<Devis> {
-    return this.http.patch<Devis>(`${this.apiUrl}/${id}/services/${serviceId}`, { quantite });
-  }
-
   supprimerService(id: number, serviceId: number): Observable<Devis> {
     return this.http.delete<Devis>(`${this.apiUrl}/${id}/services/${serviceId}`);
   }
@@ -124,12 +120,12 @@ export function nbLignes(v: VersionDevis): number {
 
 /** Totaux : figés à l'envoi ; en brouillon, recalculés à partir des produits et prestations (provisoires). */
 export function totaux(v: VersionDevis): { ht: number; tva: number; ttc: number; provisoire: boolean } {
-  if (v.totalTTC != null && v.totalHT != null && v.totalTVA != null) {
+  if (v.statut !== 'BROUILLON' && v.totalTTC != null && v.totalHT != null && v.totalTVA != null) {
     return { ht: v.totalHT, tva: v.totalTVA, ttc: v.totalTTC, provisoire: false };
   }
-  const elements = [...v.lignes, ...(v.services ?? [])];
-  const ht = elements.reduce((s, l) => s + l.totalLigneHT, 0);
-  const ttc = elements.reduce((s, l) => s + l.totalLigneTTC, 0);
+  const services = v.services ?? [];
+  const ht = v.lignes.reduce((s, l) => s + l.totalLigneHT, 0) + services.reduce((s, x) => s + x.montantHT, 0);
+  const ttc = v.lignes.reduce((s, l) => s + l.totalLigneTTC, 0) + services.reduce((s, x) => s + x.montantTTC, 0);
   return { ht, tva: ttc - ht, ttc, provisoire: true };
 }
 

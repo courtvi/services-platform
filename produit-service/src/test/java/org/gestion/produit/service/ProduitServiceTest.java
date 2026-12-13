@@ -97,6 +97,14 @@ class ProduitServiceTest {
     }
 
     @Test
+    void create_refuseUnCatalogueTropLong() {
+        ProduitRequest requete = new ProduitRequest("miel", "desc", new BigDecimal("8.50"), new BigDecimal("5.50"), "x".repeat(51));
+        StepVerifier.create(produitService.create(requete))
+                .expectError(IllegalArgumentException.class)
+                .verify();
+    }
+
+    @Test
     void findAll_renvoieTousLesProduits() {
         when(produitRepository.findAll()).thenReturn(Flux.just(produit(1L, "miel"), produit(2L, "vin")));
 
