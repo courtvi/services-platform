@@ -80,6 +80,20 @@ spec:
               value: "http://keycloak:8080/realms/lorrconnect/protocol/openid-connect/certs"
             - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
               value: "http://eureka:8761/eureka"
+            # Serveur SMTP et expéditeur lus dans mail-secret s'ils y sont (ex. Brevo : smtp-relay.brevo.com et une
+            # adresse vérifiée chez Brevo) ; sinon, valeurs par défaut de l'application (bac à sable Mailtrap).
+            - name: MAIL_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: mail-secret
+                  key: MAIL_HOST
+                  optional: true
+            - name: MAIL_FROM
+              valueFrom:
+                secretKeyRef:
+                  name: mail-secret
+                  key: MAIL_FROM
+                  optional: true
             - name: MAIL_USERNAME
               valueFrom:
                 secretKeyRef:

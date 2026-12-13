@@ -90,6 +90,20 @@ spec:
             - name: EUREKA_URL
               value: "http://eureka:8761/eureka"
             # E-mail du devis au client : mêmes identifiants SMTP que commande-service (secret mail-secret)
+            # Serveur SMTP et expéditeur lus dans mail-secret s'ils y sont (ex. Brevo : smtp-relay.brevo.com et une
+            # adresse vérifiée chez Brevo) ; sinon, valeurs par défaut de l'application (bac à sable Mailtrap).
+            - name: MAIL_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: mail-secret
+                  key: MAIL_HOST
+                  optional: true
+            - name: MAIL_FROM
+              valueFrom:
+                secretKeyRef:
+                  name: mail-secret
+                  key: MAIL_FROM
+                  optional: true
             - name: MAIL_USERNAME
               valueFrom:
                 secretKeyRef:
