@@ -69,6 +69,17 @@ spec:
               value: "http://keycloak:8080/realms/lorrconnect/protocol/openid-connect/certs"
             - name: EUREKA_URL
               value: "http://eureka:8761/eureka"
+            # E-mail du devis au client : mêmes identifiants SMTP que commande-service (secret mail-secret)
+            - name: MAIL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mail-secret
+                  key: MAIL_USERNAME
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mail-secret
+                  key: MAIL_PASSWORD
           volumeMounts:
             - name: tmp
               mountPath: /tmp

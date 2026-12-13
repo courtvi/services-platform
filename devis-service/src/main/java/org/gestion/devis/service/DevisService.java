@@ -89,18 +89,28 @@ public class DevisService {
                 });
     }
 
-    /** Ajoute un produit à la version brouillon. Prix, nom et TVA sont lus dans produit-service. */
+    /**
+     * Ajoute une ligne à la version brouillon : un produit du catalogue (prix, nom et TVA lus dans
+     * produit-service), ou un service saisi à la main (produitId absent : désignation, prix HT et TVA fournis).
+     */
     @Transactional
     public Mono<DevisResponse> ajouterLigne(Long devisId, LigneDevisRequest request) {
-        if (request == null || request.produitId() == null) {
-            return Mono.error(new IllegalArgumentException("produitId obligatoire"));
+        if (request == null) {
+            return Mono.error(new IllegalArgumentException("Corps de requête manquant"));
+        }
+        if (!request.estSaisieManuelle() && (request.libelle() != null || request.prixUnitaireHT() != null)) {
+            return Mono.error(new IllegalArgumentException("Produit du catalogue : le prix et le nom ne se fixent pas à la main"));
         }
         return derniereVersion(devisId)
                 .flatMap(version -> {
                     version.verifierModifiable();
-                    return produitClient.getProduit(request.produitId())
-                            .map(produit -> {
-                                LigneDevis ligne = new LigneDevis(produit, request.quantite());
+                    Mono<LigneDevis> nouvelle = request.estSaisieManuelle()
+                            ? Mono.fromCallable(() -> LigneDevis.manuelle(request.libelle(), request.quantite(),
+                                    request.prixUnitaireHT(), request.tauxTVA()))
+                            : produitClient.getProduit(request.produitId())
+                                    .map(produit -> new LigneDevis(produit, request.quantite()));
+                    return nouvelle
+                            .map(ligne -> {
                                 version.ajouterLigne(ligne);
                                 ligne.setVersionId(version.getId());
                                 return ligne;

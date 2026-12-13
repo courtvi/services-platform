@@ -50,6 +50,7 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 
 /* Messages */
 .alerte { background: #FBE7E4; color: #7E1F14; border-radius: 12px; padding: 12px 16px; }
+.succes { background: #E3F2E8; color: #154D2A; border-radius: 12px; padding: 12px 16px; }
 .avertissement { background: #FFF4E5; color: #6E3A00; border-radius: 12px; padding: 12px 16px; line-height: 1.5; }
 .alerte-texte { color: #9A4A00; font-weight: 600; }
 .succes-texte { color: #1E6B3A; font-weight: 500; }

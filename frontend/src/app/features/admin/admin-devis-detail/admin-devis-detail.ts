@@ -3,10 +3,10 @@ import { CurrencyPipe, DatePipe, DecimalPipe, LowerCasePipe } from '@angular/com
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, Observable, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map } from 'rxjs/operators';
 import { Client, Devis, ProduitCatalogue, VersionDevis } from '../../../core/models/devis.model';
 import {
-  DevisService, LIBELLES_STATUT, aujourdhui, joursRestants, messageErreur, nomClient, statutAffiche, totaux, versionCourante
+  DevisService, LIBELLES_STATUT, aujourdhui, joursRestants, messageEmail, messageErreur, nomClient, statutAffiche, totaux, versionCourante
 } from '../../../core/services/devis.service';
 
 @Component({
@@ -21,6 +21,7 @@ export class AdminDevisDetail implements OnInit {
 
   readonly libelles = LIBELLES_STATUT;
   readonly dureesProposees = [15, 30, 60];
+  readonly tauxTVA = [20, 10, 5.5, 2.1, 0];
 
   loading = signal(true);
   error = signal<string | null>(null);
@@ -32,9 +33,15 @@ export class AdminDevisDetail implements OnInit {
   /** Version consultée ; null = la version courante (la plus récente). */
   versionChoisie = signal<number | null>(null);
 
-  // Ajout de ligne
+  // Ajout de ligne : produit du catalogue, ou service saisi à la main
+  modeLigne = signal<'catalogue' | 'manuel'>('catalogue');
   produitChoisi = signal<number | null>(null);
   quantite = signal(1);
+  libelleManuel = signal('');
+  prixManuel = signal<number | null>(null);
+  tvaManuelle = signal(20);
+  /** Message de réussite (ex. e-mail parti) ou d'avertissement après une action. */
+  info = signal<{ ok: boolean; texte: string } | null>(null);
 
   // Dialogue d'envoi
   envoiOuvert = signal(false);
@@ -101,8 +108,15 @@ export class AdminDevisDetail implements OnInit {
     });
   }
 
-  libelleLigne(produitId: number, nom: string): string {
-    return this.libelles_produits().get(produitId) ?? nom;
+  libelleLigne(produitId: number | null, nom: string): string {
+    return produitId == null ? nom : (this.libelles_produits().get(produitId) ?? nom);
+  }
+
+  ligneValide(): boolean {
+    if (!(Number(this.quantite()) > 0)) return false;
+    if (this.modeLigne() === 'catalogue') return this.produitChoisi() !== null;
+    const prix = this.prixManuel();
+    return !!this.libelleManuel().trim() && prix !== null && Number(prix) >= 0;
   }
 
   choisirVersion(v: VersionDevis): void {
@@ -110,12 +124,17 @@ export class AdminDevisDetail implements OnInit {
   }
 
   ajouterLigne(): void {
-    const produitId = this.produitChoisi();
+    if (!this.ligneValide()) return;
     const quantite = Math.floor(Number(this.quantite()));
-    if (produitId == null || !(quantite > 0)) return;
-    this.executer(this.devisService.ajouterLigne(this.devis()!.id, { produitId, quantite }), () => {
+    const requete = this.modeLigne() === 'catalogue'
+      ? { produitId: this.produitChoisi(), quantite }
+      : { produitId: null, quantite, libelle: this.libelleManuel().trim(),
+          prixUnitaireHT: Number(this.prixManuel()), tauxTVA: Number(this.tvaManuelle()) };
+    this.executer(this.devisService.ajouterLigne(this.devis()!.id, requete), () => {
       this.produitChoisi.set(null);
       this.quantite.set(1);
+      this.libelleManuel.set('');
+      this.prixManuel.set(null);
     });
   }
 
@@ -133,8 +152,13 @@ export class AdminDevisDetail implements OnInit {
     const jours = Math.floor(Number(this.joursValidite()));
     if (!(jours > 0)) return;
     const commentaire = this.commentaire().trim() || null;
-    this.executer(this.devisService.envoyer(this.devis()!.id, { joursValidite: jours, commentaire }),
-      () => this.envoiOuvert.set(false));
+    let email: string | null = null;
+    const envoi = this.devisService.envoyer(this.devis()!.id, { joursValidite: jours, commentaire })
+      .pipe(map((r) => { email = r.email; return r.devis; }));
+    this.executer(envoi, () => {
+      this.envoiOuvert.set(false);
+      this.info.set(messageEmail(email, this.client()?.mail));
+    });
   }
 
   accepter(): void {
@@ -157,6 +181,7 @@ export class AdminDevisDetail implements OnInit {
   private executer(action: Observable<Devis>, apres?: () => void): void {
     this.actionEnCours.set(true);
     this.error.set(null);
+    this.info.set(null);
     action.subscribe({
       next: (d) => {
         this.devis.set(d);

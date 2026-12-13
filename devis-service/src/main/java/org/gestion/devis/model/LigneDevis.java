@@ -35,6 +35,28 @@ public class LigneDevis {
         this.tauxTVA = produit.tauxTVA();
     }
 
+    private static final int LIBELLE_MAX = 255;
+    private static final BigDecimal CENT = BigDecimal.valueOf(100);
+
+    /**
+     * Ligne saisie à la main (un service hors catalogue) : pas de produit, désignation, prix HT et TVA
+     * fournis par l'administrateur. Prix arrondi au centime.
+     */
+    public static LigneDevis manuelle(String libelle, Integer quantite, BigDecimal prixUnitaireHT, BigDecimal tauxTVA) {
+        if (libelle == null || libelle.isBlank()) throw new IllegalArgumentException("Désignation obligatoire");
+        if (libelle.trim().length() > LIBELLE_MAX) throw new IllegalArgumentException("Désignation trop longue (255 caractères maximum)");
+        if (quantite == null || quantite <= 0) throw new IllegalArgumentException("Quantité invalide");
+        if (prixUnitaireHT == null || prixUnitaireHT.signum() < 0) throw new IllegalArgumentException("Prix unitaire HT invalide");
+        if (tauxTVA == null || tauxTVA.signum() < 0 || tauxTVA.compareTo(CENT) > 0) throw new IllegalArgumentException("Taux de TVA invalide");
+        LigneDevis l = new LigneDevis();
+        l.produitId = null;
+        l.name = libelle.trim();
+        l.quantite = quantite;
+        l.prixUnitaireHT = prixUnitaireHT.setScale(2, RoundingMode.HALF_UP);
+        l.tauxTVA = tauxTVA.setScale(2, RoundingMode.HALF_UP);
+        return l;
+    }
+
     /** Copie pour une nouvelle version : sans id ni version, ils seront attribués à l'enregistrement. */
     LigneDevis copie() {
         LigneDevis c = new LigneDevis();

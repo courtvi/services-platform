@@ -12,6 +12,21 @@ spring:
       mode: always                        # crée les tables au démarrage (IF NOT EXISTS)
       schema-locations: classpath:schema.sql
 
+  mail:
+    host: ${MAIL_HOST:sandbox.smtp.mailtrap.io}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_STARTTLS:true}
+          connectiontimeout: 10000
+          timeout: 15000
+          writetimeout: 15000
+
   security:
     oauth2:
       resourceserver:
@@ -22,6 +37,12 @@ spring:
 app:
   produit-service:
     url: ${PRODUIT_SERVICE_URL:http://localhost:8071}   # lecture des prix (GET /api/products/{id}, public)
+  client-service:
+    url: ${CLIENT_SERVICE_URL:http://localhost:8083}    # adresse e-mail du client (GET /api/clients/{id}, ADMIN)
+
+# E-mail du devis au client : même serveur SMTP que les confirmations de commande (commande-service)
+mail:
+  from: ${MAIL_FROM:noreply@lorrconnect.local}
 
 server:
   port: 8084                              # 8083 est pris par client-service
@@ -73,6 +94,10 @@ app:
   produit-service:
     # Appel direct à produit-service (namespace default) en mTLS, avec le certificat de ce service.
     url: ${PRODUIT_SERVICE_URL:https://product-service.default.svc.cluster.local:8443}
+    ssl-bundle: mtls
+  client-service:
+    # Appel direct à client-service (même namespace) en mTLS ; le jeton de l'administrateur est transmis
+    url: ${CLIENT_SERVICE_URL:https://client-service.lorrconnect.svc.cluster.local:8445}
     ssl-bundle: mtls
 
 server:

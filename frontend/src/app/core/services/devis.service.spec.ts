@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Devis, VersionDevis } from '../models/devis.model';
-import { aujourdhui, joursRestants, messageErreur, nomClient, statutAffiche, totaux, versionCourante } from './devis.service';
+import { aujourdhui, joursRestants, messageEmail, messageErreur, nomClient, statutAffiche, totaux, versionCourante } from './devis.service';
 
 function version(partiel: Partial<VersionDevis>): VersionDevis {
   return {
@@ -61,5 +61,12 @@ describe('règles d\'affichage des devis', () => {
   it('nomme le client, ou son numéro s\'il est inconnu', () => {
     expect(nomClient({ id: 7, firstName: 'Anne', lastName: 'Haller', telephone: null, mail: null, adresse: null }, 7)).toBe('Anne Haller');
     expect(nomClient(undefined, 7)).toBe('Client n° 7');
+  });
+
+  it('traduit le résultat de l\'e-mail envoyé avec le devis', () => {
+    expect(messageEmail('envoye', 'a@b.fr')).toEqual({ ok: true, texte: 'Devis envoyé par e-mail à a@b.fr.' });
+    expect(messageEmail('client-sans-email').ok).toBe(false);
+    expect(messageEmail('echec').texte).toContain('n\'a pas pu partir');
+    expect(messageEmail(null).ok).toBe(false);
   });
 });

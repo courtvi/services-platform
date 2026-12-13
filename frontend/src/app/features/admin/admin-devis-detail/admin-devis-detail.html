@@ -4,6 +4,9 @@
   @if (error()) {
   <div class="alerte" role="alert">{{ error() }}</div>
   }
+  @if (info(); as i) {
+  <div [class]="i.ok ? 'succes' : 'avertissement'" role="status">{{ i.texte }}</div>
+  }
 
   @if (loading()) {
   <div class="vide">Chargement du devis…</div>
@@ -59,21 +62,45 @@
         <div class="carte-entete">
           <h2 id="lignes-titre">Lignes du devis</h2>
           @if (modifiable()) {
+          <div class="modes" role="group" aria-label="Type de ligne">
+            <button type="button" class="filtre" [class.actif]="modeLigne() === 'catalogue'" [attr.aria-pressed]="modeLigne() === 'catalogue'"
+                    (click)="modeLigne.set('catalogue')">Produit du catalogue</button>
+            <button type="button" class="filtre" [class.actif]="modeLigne() === 'manuel'" [attr.aria-pressed]="modeLigne() === 'manuel'"
+                    (click)="modeLigne.set('manuel')">Service (saisie manuelle)</button>
+          </div>
           <form class="ajout" (ngSubmit)="ajouterLigne()">
+            @if (modeLigne() === 'catalogue') {
             <label class="produit">
               Produit du catalogue
-              <select name="produit" [ngModel]="produitChoisi()" (ngModelChange)="produitChoisi.set($event)" required>
+              <select name="produit" [ngModel]="produitChoisi()" (ngModelChange)="produitChoisi.set($event)">
                 <option [ngValue]="null" disabled>{{ produits().length ? 'Choisir un produit…' : 'Catalogue indisponible' }}</option>
                 @for (p of produitsTries(); track p.id) {
                 <option [ngValue]="p.id">{{ p.description || p.name }} — {{ p.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }} HT</option>
                 }
               </select>
             </label>
+            } @else {
+            <label class="produit">
+              Désignation du service
+              <input name="libelle" maxlength="255" autocomplete="off" placeholder="ex. Installation sur site, livraison…"
+                     [ngModel]="libelleManuel()" (ngModelChange)="libelleManuel.set($event)">
+            </label>
+            <label class="prix">
+              Prix unitaire HT (€)
+              <input type="number" name="prix" min="0" step="0.01" [ngModel]="prixManuel()" (ngModelChange)="prixManuel.set($event)">
+            </label>
+            <label class="tva">
+              TVA
+              <select name="tva" [ngModel]="tvaManuelle()" (ngModelChange)="tvaManuelle.set($event)">
+                @for (t of tauxTVA; track t) { <option [ngValue]="t">{{ t | number: '1.0-1' : 'fr' }} %</option> }
+              </select>
+            </label>
+            }
             <label class="quantite">
               Quantité
-              <input type="number" name="quantite" min="1" step="1" [ngModel]="quantite()" (ngModelChange)="quantite.set($event)" required>
+              <input type="number" name="quantite" min="1" step="1" [ngModel]="quantite()" (ngModelChange)="quantite.set($event)">
             </label>
-            <button type="submit" class="btn btn-secondaire" [disabled]="actionEnCours() || produitChoisi() === null || !(quantite() > 0)">Ajouter la ligne</button>
+            <button type="submit" class="btn btn-secondaire" [disabled]="actionEnCours() || !ligneValide()">Ajouter la ligne</button>
           </form>
           } @else {
           <p class="aide">
@@ -100,7 +127,10 @@
             <tbody>
               @for (l of v.lignes; track l.id) {
               <tr>
-                <th scope="row" style="font-weight: 500">{{ libelleLigne(l.produitId, l.name) }}</th>
+                <th scope="row" style="font-weight: 500">
+                  {{ libelleLigne(l.produitId, l.name) }}
+                  @if (l.produitId == null) { <span class="etiquette">service</span> }
+                </th>
                 <td class="num">{{ l.quantite }}</td>
                 <td class="num">{{ l.prixUnitaireHT | currency: 'EUR' : 'symbol' : '1.2-2' : 'fr' }}</td>
                 <td class="num discret">{{ l.tauxTVA | number: '1.0-2' : 'fr' }} %</td>

@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import {
   Client, ClientRequest, Devis, DevisRequest, EnvoiRequest, LigneDevisRequest, ProduitCatalogue, StatutVersion, VersionDevis
 } from '../models/devis.model';
@@ -32,8 +33,10 @@ export class DevisService {
     return this.http.delete<Devis>(`${this.apiUrl}/${id}/lignes/${ligneId}`);
   }
 
-  envoyer(id: number, request: EnvoiRequest): Observable<Devis> {
-    return this.http.post<Devis>(`${this.apiUrl}/${id}/envoyer`, request);
+  /** Envoie la version brouillon ; « email » : résultat de l'e-mail au client (en-tête X-Devis-Email). */
+  envoyer(id: number, request: EnvoiRequest): Observable<{ devis: Devis; email: string | null }> {
+    return this.http.post<Devis>(`${this.apiUrl}/${id}/envoyer`, request, { observe: 'response' })
+      .pipe(map((r) => ({ devis: r.body as Devis, email: r.headers.get('X-Devis-Email') })));
   }
 
   accepter(id: number): Observable<Devis> {
@@ -106,6 +109,17 @@ export function totaux(v: VersionDevis): { ht: number; tva: number; ttc: number;
   const ht = v.lignes.reduce((s, l) => s + l.totalLigneHT, 0);
   const ttc = v.lignes.reduce((s, l) => s + l.totalLigneTTC, 0);
   return { ht, tva: ttc - ht, ttc, provisoire: true };
+}
+
+/** Message du résultat de l'e-mail envoyé au client avec le devis (code renvoyé par devis-service). */
+export function messageEmail(code: string | null, adresse?: string | null): { ok: boolean; texte: string } {
+  switch (code) {
+    case 'envoye': return { ok: true, texte: `Devis envoyé par e-mail${adresse ? ' à ' + adresse : ''}.` };
+    case 'client-sans-email': return { ok: false, texte: 'Devis enregistré comme envoyé, mais le client n\'a pas d\'adresse e-mail : aucun e-mail n\'est parti.' };
+    case 'client-introuvable': return { ok: false, texte: 'Devis enregistré comme envoyé, mais le client est introuvable : aucun e-mail n\'est parti.' };
+    case 'echec': return { ok: false, texte: 'Devis enregistré comme envoyé, mais l\'e-mail n\'a pas pu partir (serveur de messagerie ou client-service injoignable).' };
+    default: return { ok: false, texte: 'Devis enregistré comme envoyé. Résultat de l\'e-mail inconnu.' };
+  }
 }
 
 /** Message lisible d'une erreur HTTP : devis-service renvoie le motif en texte (400 / 409). */

@@ -5,7 +5,7 @@ export type StatutVersion = 'BROUILLON' | 'ENVOYEE' | 'ACCEPTEE' | 'REFUSEE' | '
 
 export interface LigneDevis {
   id: number;
-  produitId: number;
+  produitId: number | null;      // null : service saisi à la main
   name: string;              // copié du produit au moment de l'ajout
   quantite: number;
   prixUnitaireHT: number;
@@ -39,9 +39,13 @@ export interface DevisRequest {
   clientId: number;
 }
 
+/** Ligne du catalogue (produitId) ou service saisi à la main (produitId null + libellé, prix HT, TVA). */
 export interface LigneDevisRequest {
-  produitId: number;
+  produitId: number | null;
   quantite: number;
+  libelle?: string;
+  prixUnitaireHT?: number;
+  tauxTVA?: number;
 }
 
 export interface EnvoiRequest {

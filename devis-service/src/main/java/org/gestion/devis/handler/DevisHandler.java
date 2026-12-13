@@ -5,6 +5,8 @@ import org.gestion.devis.dto.DevisResponse;
 import org.gestion.devis.dto.EnvoiRequest;
 import org.gestion.devis.dto.LigneDevisRequest;
 import org.gestion.devis.service.DevisService;
+import org.gestion.devis.service.NotificationDevis;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -20,10 +22,15 @@ import java.net.URI;
 @Component
 public class DevisHandler {
 
-    private final DevisService devisService;
+    /** Résultat de l'e-mail au client après un envoi (voir NotificationDevis), lu par le front. */
+    public static final String EN_TETE_EMAIL = "X-Devis-Email";
 
-    public DevisHandler(DevisService devisService) {
+    private final DevisService devisService;
+    private final NotificationDevis notificationDevis;
+
+    public DevisHandler(DevisService devisService, NotificationDevis notificationDevis) {
         this.devisService = devisService;
+        this.notificationDevis = notificationDevis;
     }
 
     public Mono<ServerResponse> getDevis(ServerRequest request) {
@@ -64,11 +71,21 @@ public class DevisHandler {
                 .flatMap(ids -> devisService.supprimerLigne(ids.getT1(), ids.getT2())));
     }
 
+    /**
+     * Envoie la version brouillon, puis prévient le client par e-mail. L'envoi du devis est enregistré
+     * même si l'e-mail échoue : le résultat de l'e-mail est donné dans l'en-tête X-Devis-Email.
+     */
     public Mono<ServerResponse> envoyer(ServerRequest request) {
-        return repondre(lireId(request, "id")
+        String authorization = request.headers().firstHeader(HttpHeaders.AUTHORIZATION);
+        return lireId(request, "id")
                 .flatMap(id -> request.bodyToMono(EnvoiRequest.class)
                         .defaultIfEmpty(new EnvoiRequest(null, null))
-                        .flatMap(body -> devisService.envoyer(id, body))));
+                        .flatMap(body -> devisService.envoyer(id, body)))
+                .flatMap(devis -> notificationDevis.notifier(devis, authorization)
+                        .flatMap(statut -> ServerResponse.ok().header(EN_TETE_EMAIL, statut).bodyValue(devis)))
+                .switchIfEmpty(ServerResponse.notFound().build())
+                .onErrorResume(IllegalArgumentException.class, e -> erreur(HttpStatus.BAD_REQUEST, e))
+                .onErrorResume(IllegalStateException.class, e -> erreur(HttpStatus.CONFLICT, e));
     }
 
     public Mono<ServerResponse> accepter(ServerRequest request) {

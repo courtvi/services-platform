@@ -126,4 +126,31 @@ class DevisServiceTest {
         assertEquals(2L, captor.getValue().getVersionId(), "la ligne copiée appartient à la v2");
         assertEquals(3L, captor.getValue().getProduitId());
     }
+
+    @Test
+    void ajouterLigne_serviceSaisiALaMain_sansAppelerLeCatalogue() {
+        when(versionRepository.findFirstByDevisIdOrderByNumeroVersionDesc(DEVIS_ID))
+                .thenReturn(Mono.just(version(1L, StatutVersion.BROUILLON)));
+        when(ligneRepository.findByVersionId(1L)).thenReturn(Flux.empty());
+        when(ligneRepository.save(any(LigneDevis.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(devisRepository.findById(DEVIS_ID)).thenReturn(Mono.empty());
+
+        LigneDevisRequest manuelle = new LigneDevisRequest(null, 3, "Livraison", new BigDecimal("12.00"), new BigDecimal("20.00"));
+        StepVerifier.create(devisService.ajouterLigne(DEVIS_ID, manuelle)).verifyComplete();
+
+        ArgumentCaptor<LigneDevis> captor = ArgumentCaptor.forClass(LigneDevis.class);
+        verify(ligneRepository).save(captor.capture());
+        assertEquals(null, captor.getValue().getProduitId());
+        assertEquals("Livraison", captor.getValue().getName());
+        assertEquals(new BigDecimal("12.00"), captor.getValue().getPrixUnitaireHT());
+        verify(produitClient, never()).getProduit(any());
+    }
+
+    @Test
+    void ajouterLigne_refuseUnPrixImposeSurUnProduitDuCatalogue() {
+        LigneDevisRequest triche = new LigneDevisRequest(3L, 1, null, new BigDecimal("0.01"), null);
+        StepVerifier.create(devisService.ajouterLigne(DEVIS_ID, triche))
+                .expectError(IllegalArgumentException.class)
+                .verify();
+    }
 }
