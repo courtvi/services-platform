@@ -29,7 +29,9 @@ else
 fi
 
 export MTLS_OUT_DIR
-MTLS_OUT_DIR="$(native_path "${MTLS_OUT_DIR:-$MTLS_DIR/out}")"
+MTLS_OUT_DIR="${MTLS_OUT_DIR:-$MTLS_DIR/out}"
+MTLS_OUT_DIR="${MTLS_OUT_DIR/#\~/$HOME}"   # « ~ » venu de Jenkins : le HOME de l'agent, pas celui du contrôleur
+MTLS_OUT_DIR="$(native_path "$MTLS_OUT_DIR")"
 
 # Python écrit en UTF-8 même sans console (Jenkins sous Windows utilise sinon cp1252,
 # qui ne sait pas encoder ✓ et casse les accents)

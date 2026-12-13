@@ -82,7 +82,7 @@ pipeline {
         MODULES        = 'eureka-server api-gateway produit-service client-service commande-service devis-service'
         REGISTRY       = 'ghcr.io/courtvi'
         // Certificats mTLS et compte de connexion conservés sur l'agent, hors du workspace
-        MTLS_OUT_DIR   = "${env.HOME}/.services-platform/mtls"
+        MTLS_OUT_DIR   = '~/.services-platform/mtls'   // ~ résolu sur l'agent par deploy-common.sh
         TARGET_HOST    = "${params.TARGET_HOST}"
         // Mêmes adresses que le déploiement depuis IntelliJ (script/.deploy.env) : sinon un build
         // Jenkins repasserait la plateforme en mode localhost et couperait lorrconnect.com

@@ -72,7 +72,7 @@ def run(String image) {
         "MVN=mvn --batch-mode --no-transfer-progress",
         "SONAR_MVN=org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar",
         "REGISTRY=ghcr.io/courtvi",
-        "MTLS_OUT_DIR=${env.HOME}/.services-platform/mtls",
+        'MTLS_OUT_DIR=~/.services-platform/mtls',
         "IMAGE=${image}",
         "MODULE=${svc.module}",
         "K8S_DIR=${svc.k8s}",
