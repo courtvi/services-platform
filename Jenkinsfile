@@ -156,6 +156,8 @@ pipeline {
             post {
                 always {
                     junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml'
+                    // Maven tourne en root dans le conteneur : on rend le workspace à l'agent avant le checkout de l'étape suivante
+                    sh 'docker run --rm -v "$WORKSPACE:/w" $MAVEN_IMAGE chown -R "$(id -u):$(id -g)" /w || true'
                 }
             }
         }
