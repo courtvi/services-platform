@@ -23,6 +23,7 @@ public class LigneService {
     private BigDecimal tauxTVA;
 
     public LigneService() {
+        // requis par Spring Data R2DBC pour relire la table ligne_service ; utiliser creer(...) dans le code métier
     }
 
     /** Valide et arrondit au centime le prix HT et le taux de TVA. */

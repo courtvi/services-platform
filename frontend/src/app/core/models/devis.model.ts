@@ -25,7 +25,7 @@ export interface VersionDevis {
   totalTVA: number | null;
   totalTTC: number | null;
   lignes: LigneDevis[];       // produits du catalogue
-  services: LigneService[];   // prestations saisies à la main (table dédiée)
+  services?: LigneService[];  // prestations saisies à la main (table dédiée) ; absent si devis-service est plus ancien que le front
 }
 
 /** Prestation saisie à la main (pose, livraison…) : indépendante du catalogue. */

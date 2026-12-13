@@ -157,7 +157,7 @@
         </div>
         }
 
-        @if (v.services.length) {
+        @if (v.services?.length) {
         <h3 class="sous-titre">Services</h3>
         <div class="table-wrapper">
           <table>
@@ -172,7 +172,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (s of v.services; track s.id) {
+              @for (s of v.services ?? []; track s.id) {
               <tr>
                 <th scope="row" style="font-weight: 500">{{ s.libelle }}</th>
                 <td class="num">

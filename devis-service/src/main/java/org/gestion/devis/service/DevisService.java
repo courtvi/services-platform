@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToLongFunction;
 
 /**
  * Orchestration : charge les versions et les lignes, applique les règles du modèle, enregistre.
@@ -212,14 +213,14 @@ public class DevisService {
      */
     private <T> Mono<DevisResponse> surElementBrouillon(Long devisId,
                                                        Function<VersionDevis, List<T>> elements,
-                                                       Function<T, Long> identifiant,
+                                                       ToLongFunction<T> identifiant,
                                                        Long id,
                                                        Function<T, Mono<?>> action) {
         return derniereVersion(devisId)
                 .flatMap(version -> {
                     version.verifierModifiable();
                     return Mono.justOrEmpty(elements.apply(version).stream()
-                                    .filter(element -> id.equals(identifiant.apply(element)))
+                                    .filter(element -> identifiant.applyAsLong(element) == id)
                                     .findFirst())
                             .flatMap(element -> action.apply(element)
                                     .then(Mono.defer(() -> detail(devisId))));
